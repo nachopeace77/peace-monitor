@@ -14,15 +14,24 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Windows
             os: windows-latest
+            artifact: PeaceMonitor-VST3-Windows
             configure: -A x64
-          - name: macOS
-            os: macos-latest
+          # Two independent Mac machines (Apple Silicon and Intel pools). Each one builds the
+          # same universal plugin (arm64 + x86_64), so if one pool is busy the other delivers.
+          - name: macOS (Apple Silicon runner)
+            os: macos-15
+            artifact: PeaceMonitor-VST3-macOS
+            configure: -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          - name: macOS (Intel runner)
+            os: macos-15-intel
+            artifact: PeaceMonitor-VST3-macOS-intel-runner
             configure: -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
 
     steps:
@@ -40,6 +49,13 @@ jobs:
       - name: DSP verification tests (EBU Tech 3341 / 3342)
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Check universal binary (Apple Silicon + Intel)
+        if: runner.os == 'macOS'
+        run: |
+          BIN="build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3/Contents/MacOS/Peace Monitor"
+          lipo -info "$BIN"
+          lipo "$BIN" -verify_arch arm64 x86_64
 
       - name: Ad-hoc code signature (macOS)
         if: runner.os == 'macOS'
@@ -65,13 +81,13 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: PeaceMonitor-VST3-${{ matrix.name }}
+          name: ${{ matrix.artifact }}
           path: dist/*
 
   release:
     name: Publish release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

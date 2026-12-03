@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # no VC++ redistributable needed
 
-project(PeaceMonitor VERSION 1.0.0 LANGUAGES C CXX)
+project(PeaceMonitor VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -108,6 +108,17 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Resources/signature.png")
     set(PEACE_CUSTOM_SIGNATURE 1)
 endif()
 
+# Official NP logo (transparent PNG). If missing, a vector monogram is drawn instead.
+# Accepts Resources/logo.png or Resources/Logo_Oficial.png (embedded as "logo_png").
+set(PEACE_CUSTOM_LOGO 0)
+foreach(candidate logo.png Logo_Oficial.png)
+    if(NOT PEACE_CUSTOM_LOGO AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Resources/${candidate}")
+        configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Resources/${candidate}" "${CMAKE_CURRENT_BINARY_DIR}/branding/logo.png" COPYONLY)
+        list(APPEND PEACE_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/branding/logo.png")
+        set(PEACE_CUSTOM_LOGO 1)
+    endif()
+endforeach()
+
 juce_add_binary_data(PeaceMonitorAssets SOURCES ${PEACE_ASSETS})
 set_target_properties(PeaceMonitorAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -117,7 +128,8 @@ set(PEACE_DEFINITIONS
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
-    PEACE_CUSTOM_SIGNATURE=${PEACE_CUSTOM_SIGNATURE})
+    PEACE_CUSTOM_SIGNATURE=${PEACE_CUSTOM_SIGNATURE}
+    PEACE_CUSTOM_LOGO=${PEACE_CUSTOM_LOGO})
 
 target_compile_definitions(PeaceMonitor PUBLIC ${PEACE_DEFINITIONS})
 

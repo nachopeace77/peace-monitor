@@ -49,6 +49,31 @@ public:
 
     bool isPeakHoldOn() const noexcept { return peakHoldParam->load() > 0.5f; }
 
+    /** +3.01 dB in AES17 mode (a sine reads the same RMS as its peak), 0 in pure mode. */
+    float getRmsOffset() const noexcept { return rmsModeParam->load() < 0.5f ? 3.0103f : 0.0f; }
+    /** RMS of a channel in the selected calibration (dBFS). */
+    float rmsDb (int c) const noexcept { const float v = readings.rmsDb[(size_t) c].load(); return v > -149.f ? v + getRmsOffset() : v; }
+    float rmsStereoDb() const noexcept { const float v = readings.rmsStereoDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
+    float midRmsDb() const noexcept { const float v = readings.midRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
+    float sideRmsDb() const noexcept { const float v = readings.sideRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
+
+    /** Dynamic (crest factor) per channel: peak minus AES17 RMS, in dB (sine = 0). */
+    float dynamic[2] { 0.f, 0.f };
+
+    /** Correlation smoothed for display (~350 ms), used by the correlation bars. */
+    float corrSmooth = 0.f, widthSmooth = 0.f;
+    float bandSmooth[4] { 0.f, 0.f, 0.f, 0.f };
+
+    /** Numeric readouts, refreshed a few times per second so they can be read comfortably.
+        The bars and graphs keep updating in real time. */
+    struct Display
+    {
+        float momentary = -150.f, shortTerm = -150.f, integrated = -150.f;
+        float rmsStereo = -150.f, rmsL = -150.f, rmsR = -150.f, dynL = 0.f, dynR = 0.f;
+        float corr = 0.f, width = 0.f, mid = -150.f, side = -150.f, balance = 0.f;
+        float band[4] { 0.f, 0.f, 0.f, 0.f };
+    } display;
+
     PeaceMonitorProcessor& processor;
     pm::MeterReadings& readings;
 
@@ -79,4 +104,8 @@ private:
     std::atomic<float>* peakHoldParam = nullptr;
     std::atomic<float>* speedParam = nullptr;
     std::atomic<float>* autoGainParam = nullptr;
+    std::atomic<float>* rmsModeParam = nullptr;
+    std::atomic<float>* refreshParam = nullptr;
+    double displayTimer = 1.0;
+    void updateDisplay (double dt);
 };

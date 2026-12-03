@@ -23,6 +23,8 @@ namespace ParamIDs
     inline constexpr const char* corrAlert     = "corrAlert";
     inline constexpr const char* scopeAutoGain = "scopeAutoGain";
     inline constexpr const char* autoReset     = "autoReset";
+    inline constexpr const char* rmsMode       = "rmsMode";
+    inline constexpr const char* numRefresh    = "numRefresh";
 }
 
 class PeaceMonitorProcessor final : public juce::AudioProcessor

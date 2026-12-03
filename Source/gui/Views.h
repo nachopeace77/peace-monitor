@@ -36,6 +36,7 @@ public:
 
 private:
     void drawBar (juce::Graphics&, juce::Rectangle<float> r, float level, float hold, float accentFrom, bool silverOnly, juce::Colour accent);
+    void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float dynamicDb);
     Kind kind;
 };
 

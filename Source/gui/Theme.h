@@ -30,17 +30,30 @@ constexpr int baseWidth = 1280;
 constexpr int baseHeight = 720;
 
 // ---------------------------------------------------------------- fonts
+/** Embedded typefaces. Owned by the open editor(s) through juce::SharedResourcePointer<Fonts>,
+    so they are released when the last plugin window closes. (They must never live in a
+    global/static object: releasing system fonts while Windows unloads the plugin DLL can leave
+    the host process hanging when it quits.) */
 struct Fonts
 {
+    Fonts()  { instance() = this; }
+    ~Fonts() { if (instance() == this) instance() = nullptr; }
+
     static juce::Typeface::Ptr load (const char* data, int size)
     {
         return juce::Typeface::createSystemTypefaceFor (data, (size_t) size);
     }
 
+    static Fonts*& instance() noexcept
+    {
+        static Fonts* current = nullptr;   // plain pointer: nothing to destroy at unload
+        return current;
+    }
+
     static const Fonts& get()
     {
-        static Fonts f;
-        return f;
+        jassert (instance() != nullptr);   // a SharedResourcePointer<Fonts> must be alive
+        return *instance();
     }
 
     juce::Typeface::Ptr light    = load (BinaryData::BarlowLight_ttf, BinaryData::BarlowLight_ttfSize);
@@ -142,7 +155,8 @@ inline void drawLogo (juce::Graphics& g, juce::Rectangle<float> box)
 {
    #if PEACE_CUSTOM_LOGO
     // Official Peace Audio NP logo (Resources/logo.png)
-    static const juce::Image logo = juce::ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
+    // ImageCache keeps it between repaints and is cleared when JUCE shuts down (no static Image).
+    const juce::Image logo = juce::ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
     if (logo.isValid())
     {
         juce::Graphics::ScopedSaveState ss (g);

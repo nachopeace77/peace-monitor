@@ -29,6 +29,7 @@ private:
     };
 
     PeaceMonitorProcessor& proc;
+    juce::SharedResourcePointer<theme::Fonts> fonts;   // must be created before (and destroyed after) the LookAndFeel
     PeaceLookAndFeel lnf;
     AnalysisHub hub;
 

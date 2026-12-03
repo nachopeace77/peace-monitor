@@ -245,9 +245,9 @@ private:
             rr += a * (r * r - rr);
             lr += a * (l * r - lr);
             // Classic meters hard-limit both channels and multiply them, so every sample counts
-            // the same whatever its level. Near-silent samples (< -100 dBFS) do not move it.
-            constexpr double gate = 1.0e-5;
-            if (std::abs (l) > gate && std::abs (r) > gate)
+            // the same whatever its level (quiet tails and fades included, like bx_meter).
+            // Only exact digital silence leaves the reading untouched.
+            if (l != 0.0 && r != 0.0)
                 sg += a * (((l > 0.0) == (r > 0.0) ? 1.0 : -1.0) - sg);
         }
         double value (bool classic) const noexcept

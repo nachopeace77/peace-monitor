@@ -1,5 +1,5 @@
 # PEACE MONITOR
-**Professional Mastering Analyzer** · VST3 para Windows y macOS · by **Peace Audio Labs**
+**Professional Mastering Analyzer** · VST3 (Windows y macOS) y AU (macOS) · by **Peace Audio Labs**
 *Designed by Nacho Peace*
 
 Peace Monitor es un analizador y monitor de mastering transparente: **no modifica el audio** (salvo que actives *Mono* para escuchar la compatibilidad mono). Está pensado para Fender Studio Pro, Studio One y FL Studio, y para cualquier DAW compatible con VST3.

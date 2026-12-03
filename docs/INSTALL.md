@@ -6,16 +6,16 @@
    `C:\Program Files\Common Files\VST3\`
 3. Abre tu DAW y vuelve a escanear los plugins.
 
-## macOS (Apple Silicon e Intel)
-1. Descomprime `PeaceMonitor-VST3-macOS.zip`.
-2. Copia **`Peace Monitor.vst3`** en:
-   `/Library/Audio/Plug-Ins/VST3/` (todos los usuarios) o `~/Library/Audio/Plug-Ins/VST3/`
-3. El plugin no está firmado con un certificado de Apple Developer, así que macOS lo pone en cuarentena.
+## macOS (Apple Silicon e Intel) - VST3 y AU
+1. Descomprime `PeaceMonitor-VST3-AU-macOS.zip`. Trae dos plugins (instala uno o los dos):
+   - **`Peace Monitor.vst3`** → `/Library/Audio/Plug-Ins/VST3/`
+   - **`Peace Monitor.component`** (Audio Unit, para Logic Pro, GarageBand, etc.) → `/Library/Audio/Plug-Ins/Components/`
+2. Los plugins no están firmados con un certificado de Apple Developer, así que macOS los pone en cuarentena.
    Abre Terminal y ejecuta una vez:
    ```
-   sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Peace Monitor.vst3"
+   sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Peace Monitor.vst3" "/Library/Audio/Plug-Ins/Components/Peace Monitor.component"
    ```
-4. Abre tu DAW y vuelve a escanear los plugins.
+3. Abre tu DAW y vuelve a escanear los plugins (en Logic Pro: Plug-in Manager → Reset & Rescan Selection).
 
 ## Encontrarlo en tu DAW
 | DAW | Dónde aparece |

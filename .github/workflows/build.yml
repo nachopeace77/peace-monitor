@@ -50,25 +50,41 @@ jobs:
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Check universal binary (Apple Silicon + Intel)
+      - name: Check universal binaries (Apple Silicon + Intel)
         if: runner.os == 'macOS'
         run: |
-          BIN="build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3/Contents/MacOS/Peace Monitor"
-          lipo -info "$BIN"
-          lipo "$BIN" -verify_arch arm64 x86_64
+          for BIN in "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3/Contents/MacOS/Peace Monitor" \
+                     "build/PeaceMonitor_artefacts/Release/AU/Peace Monitor.component/Contents/MacOS/Peace Monitor"; do
+            lipo -info "$BIN"
+            lipo "$BIN" -verify_arch arm64 x86_64
+          done
 
       - name: Ad-hoc code signature (macOS)
         if: runner.os == 'macOS'
         run: |
-          codesign --force --deep --sign - "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3"
-          codesign --verify --verbose "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3"
+          for B in "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3" "build/PeaceMonitor_artefacts/Release/AU/Peace Monitor.component"; do
+            codesign --force --deep --sign - "$B"
+            codesign --verify --verbose "$B"
+          done
+
+      - name: Validate Audio Unit (auval)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/PeaceMonitor_artefacts/Release/AU/Peace Monitor.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -a | grep -i "Pmon" || true
+          auval -strict -v aufx Pmon Pcau
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
-          mkdir -p dist
+          mkdir -p dist stage
           cp docs/INSTALL.md dist/
-          ditto -c -k --keepParent "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3" "dist/PeaceMonitor-VST3-macOS.zip"
+          cp -R "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3" stage/
+          cp -R "build/PeaceMonitor_artefacts/Release/AU/Peace Monitor.component" stage/
+          cd stage && ditto -c -k --sequesterRsrc . "../dist/PeaceMonitor-VST3-AU-macOS.zip"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -98,5 +114,5 @@ jobs:
         with:
           files: |
             artifacts/PeaceMonitor-VST3-Windows.zip
-            artifacts/PeaceMonitor-VST3-macOS.zip
+            artifacts/PeaceMonitor-VST3-AU-macOS.zip
             artifacts/INSTALL.md

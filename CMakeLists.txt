@@ -38,7 +38,8 @@ juce_add_plugin(PeaceMonitor
     PLUGIN_MANUFACTURER_CODE    Pcau
     PLUGIN_CODE                 Pmon
     DESCRIPTION                 "Professional mastering analyzer"
-    FORMATS                     VST3
+    FORMATS                     VST3 AU                       # AU is only built on macOS
+    AU_MAIN_TYPE                kAudioUnitType_Effect
     VST3_CATEGORIES             Fx Analyzer
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE

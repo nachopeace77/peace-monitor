@@ -111,7 +111,7 @@ endif()
 # Official NP logo (transparent PNG). If missing, a vector monogram is drawn instead.
 # Accepts Resources/logo.png or Resources/Logo_Oficial.png (embedded as "logo_png").
 set(PEACE_CUSTOM_LOGO 0)
-foreach(candidate logo.png Logo_Oficial.png)
+foreach(candidate logo.png Logo_Oficial.png "Logo Oficial.png")
     if(NOT PEACE_CUSTOM_LOGO AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Resources/${candidate}")
         configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Resources/${candidate}" "${CMAKE_CURRENT_BINARY_DIR}/branding/logo.png" COPYONLY)
         list(APPEND PEACE_ASSETS "${CMAKE_CURRENT_BINARY_DIR}/branding/logo.png")

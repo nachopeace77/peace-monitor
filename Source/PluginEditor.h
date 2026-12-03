@@ -1,0 +1,52 @@
+// Peace Monitor - Peace Audio inc.
+#pragma once
+
+#include "PluginProcessor.h"
+#include "gui/PeaceLookAndFeel.h"
+#include "gui/Panels.h"
+
+class PeaceMonitorEditor final : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit PeaceMonitorEditor (PeaceMonitorProcessor&);
+    ~PeaceMonitorEditor() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    void showPage (int index);
+
+    /** Runs the analysis update once (used by the screenshot tool). */
+    void tick (double dtSeconds);
+
+private:
+    void timerCallback() override;
+
+    /** Fixed 1280x720 design surface, scaled to the window size. */
+    struct Canvas final : public juce::Component
+    {
+        void paint (juce::Graphics& g) override { g.fillAll (theme::background); }
+    };
+
+    PeaceMonitorProcessor& proc;
+    PeaceLookAndFeel lnf;
+    AnalysisHub hub;
+
+    Canvas canvas;
+    HeaderBar header;
+    FooterBar footer;
+    MainPage mainPage;
+    SpectrumPage spectrumPage;
+    TonalPage tonalPage;
+    StereoPage stereoPage;
+    SettingsPage settingsPage;
+    AboutOverlay about;
+    std::array<Page*, 5> pages;
+    int currentPage = 0;
+
+    juce::TooltipWindow tooltips { this, 700 };
+    juce::ComponentBoundsConstrainer constrainer;
+    double lastTickMs = 0.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeaceMonitorEditor)
+};

@@ -1,0 +1,829 @@
+// Peace Monitor - Peace Audio inc.
+#include "Panels.h"
+#include "../References.h"
+
+using namespace theme;
+
+namespace
+{
+    void drawTargetIcon (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour col)
+    {
+        g.setColour (col);
+        g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 1.4f);
+        g.drawEllipse (c.x - r * 0.45f, c.y - r * 0.45f, r * 0.9f, r * 0.9f, 1.2f);
+        g.drawLine (c.x - r - 3.0f, c.y, c.x - r + 3.0f, c.y, 1.2f);
+        g.drawLine (c.x + r - 3.0f, c.y, c.x + r + 3.0f, c.y, 1.2f);
+        g.drawLine (c.x, c.y - r - 3.0f, c.x, c.y - r + 3.0f, 1.2f);
+        g.drawLine (c.x, c.y + r - 3.0f, c.x, c.y + r + 3.0f, 1.2f);
+    }
+
+    void drawShieldIcon (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour col)
+    {
+        juce::Path p;
+        p.startNewSubPath (c.x, c.y - r);
+        p.lineTo (c.x + r * 0.85f, c.y - r * 0.6f);
+        p.quadraticTo (c.x + r * 0.85f, c.y + r * 0.55f, c.x, c.y + r);
+        p.quadraticTo (c.x - r * 0.85f, c.y + r * 0.55f, c.x - r * 0.85f, c.y - r * 0.6f);
+        p.closeSubPath();
+        g.setColour (col);
+        g.strokePath (p, juce::PathStrokeType (1.4f));
+        g.drawLine (c.x - r * 0.35f, c.y, c.x + r * 0.35f, c.y, 1.3f);
+        g.drawLine (c.x, c.y - r * 0.35f, c.x, c.y + r * 0.35f, 1.3f);
+    }
+
+    void drawResetIcon (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour col)
+    {
+        juce::Path p;
+        p.addCentredArc (c.x, c.y, r, r, 0.0f, 0.35f, juce::MathConstants<float>::twoPi - 0.6f, true);
+        g.setColour (col);
+        g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const auto tip = p.getCurrentPosition();
+        juce::Path head;
+        head.addTriangle (tip.x - 4.0f, tip.y - 3.5f, tip.x + 3.5f, tip.y - 3.5f, tip.x, tip.y + 2.5f);
+        g.fillPath (head.createPathWithRoundedCorners (0.5f));
+    }
+
+    void drawSignature (juce::Graphics& g, juce::Rectangle<float> area, const juce::Image& custom)
+    {
+        auto top = area.removeFromTop (14.0f);
+        g.setColour (dim);
+        g.setFont (medium (9.5f, 0.38f));
+        g.drawText ("DESIGNED BY", top, juce::Justification::centredRight, false);
+
+        if (custom.isValid())
+        {
+            g.setOpacity (0.92f);
+            g.drawImage (custom, area, juce::RectanglePlacement::xRight | juce::RectanglePlacement::yMid | juce::RectanglePlacement::onlyReduceInSize);
+            g.setOpacity (1.0f);
+            return;
+        }
+
+        const juce::String name ("Nacho Peace");
+        auto f = script (34.0f);
+        const float w = theme::textWidth (f, name);
+        auto textArea = area.withTrimmedBottom (4.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff6f6f8), textArea.getRight() - w, textArea.getY(),
+                                                 juce::Colour (0xff9da1a9), textArea.getRight(), textArea.getBottom(), false));
+        g.setFont (f);
+        g.drawText (name, textArea, juce::Justification::centredRight, false);
+
+        // fine gold flourish under the signature
+        const float x0 = textArea.getRight() - w * 0.92f, x1 = textArea.getRight() + 2.0f;
+        const float y = area.getBottom() - 6.0f;
+        juce::Path swash;
+        swash.startNewSubPath (x0, y + 1.0f);
+        swash.cubicTo (x0 + w * 0.35f, y - 2.5f, x0 + w * 0.7f, y + 2.0f, x1, y - 3.0f);
+        g.setGradientFill (juce::ColourGradient (gold.withAlpha (0.0f), x0, y, gold.withAlpha (0.85f), x1, y, false));
+        g.strokePath (swash, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+
+//==============================================================================
+void ResetButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff25252a), 0, r.getY(), juce::Colour (0xff141416), 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (down ? gold : (over ? silver.withAlpha (0.7f) : borderHi));
+    g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillRect (r.getX() + 6.0f, r.getY() + 1.0f, r.getWidth() - 12.0f, 1.0f);
+
+    const auto f = medium (14.5f, 0.08f);
+    const juce::String s ("RESET ANALYSIS");
+    const float tw = theme::textWidth (f, s);
+    const float total = tw + 30.0f;
+    const float x = r.getCentreX() - total * 0.5f;
+    drawResetIcon (g, { x + 9.0f, r.getCentreY() }, 7.0f, down ? goldLight : gold);
+    g.setColour (over ? theme::text : theme::text.withAlpha (0.9f));
+    g.setFont (f);
+    g.drawText (s, juce::Rectangle<float> (x + 30.0f, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
+void ControlsPanel::styleSlider (juce::Slider& s, const juce::String& suffix)
+{
+    s.setSliderStyle (juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 86, 24);
+    if (suffix.isNotEmpty()) s.setTextValueSuffix (suffix);
+    s.setMouseDragSensitivity (300);
+    s.setVelocityBasedMode (false);
+}
+
+void ControlsPanel::addRow (const juce::String& label, juce::Component& c, int height, bool fullWidth)
+{
+    rows.push_back ({ label, &c, height, fullWidth, {} });
+    addAndMakeVisible (c);
+}
+
+void ControlsPanel::resized()
+{
+    auto b = getLocalBounds().reduced (18, 12);
+    b.removeFromTop (38);
+    for (auto& r : rows)
+    {
+        auto row = b.removeFromTop (r.height);
+        b.removeFromTop (8);
+        if (r.full || r.label.isEmpty())
+        {
+            r.labelArea = {};
+            r.comp->setBounds (row);
+        }
+        else
+        {
+            r.labelArea = row.removeFromLeft (juce::roundToInt (row.getWidth() * 0.42f));
+            r.comp->setBounds (row);
+        }
+    }
+    notesArea = b;
+}
+
+void ControlsPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (background);
+    drawPanel (g, getLocalBounds().toFloat().reduced (0.5f));
+    auto b = getLocalBounds().toFloat().reduced (18.0f, 12.0f);
+    auto title = b.removeFromTop (26.0f);
+    drawPanelTitle (g, title, panelTitle);
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillRect (title.getX(), title.getBottom() + 4.0f, title.getWidth(), 1.0f);
+    g.setColour (gold);
+    g.fillRect (title.getX(), title.getBottom() + 4.0f, 26.0f, 1.0f);
+
+    for (auto& r : rows)
+        if (! r.labelArea.isEmpty())
+            drawSmallCaps (g, r.labelArea.toFloat(), r.label, silver, 12.0f);
+
+    if (! notes.isEmpty())
+    {
+        g.setColour (dim);
+        g.setFont (regular (13.0f));
+        g.drawFittedText (notes.joinIntoString ("\n"), notesArea.reduced (0, 4), juce::Justification::topLeft, 8);
+    }
+}
+
+//==============================================================================
+MonitorControlPanel::MonitorControlPanel (PeaceMonitorProcessor& p) : proc (p)
+{
+    setOpaque (true);
+    auto& st = proc.getState();
+    platformBox.addItemList (st.getParameter (ParamIDs::platform)->getAllValueStrings(), 1);
+    platformBox.setTooltip ("Loudness target and true-peak ceiling of the delivery platform");
+    addAndMakeVisible (platformBox);
+    platformAtt = std::make_unique<ComboAttachment> (st, ParamIDs::platform, platformBox);
+
+    for (auto* s : { &lufsSlider, &tpSlider })
+    {
+        ControlsPanel::styleSlider (*s);
+        s->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 96, 24);
+        addChildComponent (*s);
+    }
+    lufsAtt = std::make_unique<SliderAttachment> (st, ParamIDs::customLufs, lufsSlider);
+    tpAtt = std::make_unique<SliderAttachment> (st, ParamIDs::customTp, tpSlider);
+    lufsSlider.setTextValueSuffix (" LUFS");
+    tpSlider.setTextValueSuffix (" dBTP");
+
+    resetButton.onClick = [this] { proc.requestReset(); };
+    addAndMakeVisible (resetButton);
+    refresh();
+}
+
+void MonitorControlPanel::refresh()
+{
+    const bool custom = (int) proc.getState().getRawParameterValue (ParamIDs::platform)->load() == pm::kCustomPlatformIndex;
+    if (custom != lastCustom || lufsSlider.isVisible() != custom)
+    {
+        lastCustom = custom;
+        lufsSlider.setVisible (custom);
+        tpSlider.setVisible (custom);
+        repaint();
+    }
+}
+
+void MonitorControlPanel::resized()
+{
+    auto b = getLocalBounds().reduced (16, 10);
+    b.removeFromTop (30);           // title
+    b.removeFromTop (16);           // label
+    platformBox.setBounds (b.removeFromTop (30));
+    b.removeFromTop (8);
+    b.removeFromTop (16);
+    lufsRow = b.removeFromTop (28);
+    b.removeFromTop (6);
+    b.removeFromTop (16);
+    tpRow = b.removeFromTop (28);
+    resetButton.setBounds (b.removeFromBottom (40));
+    lufsSlider.setBounds (lufsRow.withTrimmedRight (30));
+    tpSlider.setBounds (tpRow.withTrimmedRight (30));
+}
+
+void MonitorControlPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (background);
+    drawPanel (g, getLocalBounds().toFloat().reduced (0.5f));
+    auto b = getLocalBounds().toFloat().reduced (16.0f, 10.0f);
+    drawPanelTitle (g, b.removeFromTop (30.0f), "Monitor Control");
+    drawSmallCaps (g, b.removeFromTop (16.0f), "Target", silver, 11.5f);
+
+    const bool custom = lastCustom;
+    drawSmallCaps (g, juce::Rectangle<float> (b.getX(), (float) lufsRow.getY() - 16.0f, b.getWidth(), 14.0f), "Loudness Target", silver, 11.5f);
+    drawSmallCaps (g, juce::Rectangle<float> (b.getX(), (float) tpRow.getY() - 16.0f, b.getWidth(), 14.0f), "True Peak Limit", silver, 11.5f);
+
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
+    g.fillRect ((float) lufsRow.getX(), (float) lufsRow.getBottom() + 2.0f, (float) lufsRow.getWidth(), 1.0f);
+    g.fillRect ((float) tpRow.getX(), (float) tpRow.getBottom() + 2.0f, (float) tpRow.getWidth(), 1.0f);
+
+    if (! custom)
+    {
+        g.setColour (text);
+        g.setFont (regular (21.0f));
+        g.drawText (juce::String (proc.getTargetLufs(), 1) + " LUFS", lufsRow.toFloat(), juce::Justification::centredLeft, false);
+        g.drawText (juce::String (proc.getTruePeakLimit(), 1) + " dBTP", tpRow.toFloat(), juce::Justification::centredLeft, false);
+    }
+
+    drawTargetIcon (g, { (float) lufsRow.getRight() - 11.0f, (float) lufsRow.getCentreY() }, 8.0f, gold);
+    drawShieldIcon (g, { (float) tpRow.getRight() - 11.0f, (float) tpRow.getCentreY() }, 9.0f, gold);
+}
+
+//==============================================================================
+HeaderBar::HeaderBar()
+{
+    setOpaque (true);
+    const char* names[] = { "MAIN", "SPECTRUM", "TONAL BALANCE", "STEREO", "SETTINGS" };
+    for (int i = 0; i < 5; ++i)
+    {
+        auto* t = tabs.add (new Tab (names[i], i));
+        t->onClick = [this, i] { setCurrentTab (i); if (onTabSelected) onTabSelected (i); };
+        addAndMakeVisible (t);
+    }
+    tabs[0]->active = true;
+
+   #if PEACE_CUSTOM_SIGNATURE
+    customSignature = juce::ImageCache::getFromMemory (BinaryData::signature_png, BinaryData::signature_pngSize);
+   #endif
+}
+
+void HeaderBar::setCurrentTab (int t)
+{
+    current = t;
+    for (auto* tab : tabs) { tab->active = tab->index == t; tab->repaint(); }
+    repaint();
+}
+
+void HeaderBar::resized()
+{
+    int x = 404;
+    for (auto* t : tabs)
+    {
+        const int w = t->index == 2 ? 150 : (t->index == 0 ? 112 : 128);
+        t->setBounds (x, 16, w, 40);
+        x += w - 2;
+    }
+}
+
+void HeaderBar::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff151517), 0, 0, juce::Colour (0xff0b0b0c), 0, r.getBottom(), false));
+    g.fillRect (r);
+
+    // brushed texture lines
+    g.setColour (juce::Colours::white.withAlpha (0.012f));
+    for (float y = 2.0f; y < r.getBottom(); y += 3.0f) g.fillRect (0.0f, y, r.getWidth(), 1.0f);
+
+    // bottom edge with a gold glint under the active tab
+    g.setColour (juce::Colours::black);
+    g.fillRect (0.0f, r.getBottom() - 2.0f, r.getWidth(), 2.0f);
+    g.setColour (border);
+    g.fillRect (0.0f, r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+    if (auto* t = tabs[current])
+    {
+        const float cx = (float) t->getBounds().getCentreX();
+        juce::ColourGradient glint (gold.withAlpha (0.0f), cx - 260.0f, 0, gold.withAlpha (0.0f), cx + 260.0f, 0, false);
+        glint.addColour (0.5, gold.withAlpha (0.75f));
+        g.setGradientFill (glint);
+        g.fillRect (cx - 260.0f, r.getBottom() - 1.0f, 520.0f, 1.0f);
+    }
+
+    drawLogo (g, { 24.0f, 14.0f, 58.0f, 44.0f });
+    g.setColour (borderHi);
+    g.fillRect (100.0f, 18.0f, 1.0f, 36.0f);
+
+    g.setColour (text);
+    g.setFont (light (31.0f, 0.14f));
+    g.drawText ("PEACE MONITOR", juce::Rectangle<float> (116.0f, 10.0f, 290.0f, 34.0f), juce::Justification::centredLeft, false);
+    g.setColour (silver);
+    g.setFont (regular (11.5f, 0.17f));
+    g.drawText ("PROFESSIONAL MASTERING ANALYZER", juce::Rectangle<float> (117.0f, 43.0f, 290.0f, 16.0f), juce::Justification::centredLeft, false);
+
+    drawSignature (g, { 1078.0f, 9.0f, 186.0f, 56.0f }, customSignature);
+}
+
+void HeaderBar::Tab::paintButton (juce::Graphics& g, bool over, bool)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f, 1.0f);
+    const float sk = 11.0f;
+    juce::Path shape;
+    shape.startNewSubPath (r.getX() + sk, r.getY());
+    shape.lineTo (r.getRight(), r.getY());
+    shape.lineTo (r.getRight() - sk, r.getBottom());
+    shape.lineTo (r.getX(), r.getBottom());
+    shape.closeSubPath();
+
+    if (active)
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2b2519), 0, r.getY(), juce::Colour (0xff15130f), 0, r.getBottom(), false));
+        g.fillPath (shape);
+        g.setColour (gold.withAlpha (0.9f));
+        g.strokePath (shape, juce::PathStrokeType (1.0f));
+    }
+    else
+    {
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1b1b1e), 0, r.getY(), juce::Colour (0xff111113), 0, r.getBottom(), false));
+        g.fillPath (shape);
+        g.setColour (over ? borderHi.brighter (0.3f) : border);
+        g.strokePath (shape, juce::PathStrokeType (1.0f));
+    }
+
+    const juce::Colour ink = active ? goldLight : (over ? theme::text : silver);
+    const auto f = medium (14.0f, 0.05f);
+    const float tw = theme::textWidth (f, getName());
+    const float total = tw + 26.0f;
+    const float x0 = r.getCentreX() - total * 0.5f;
+    const float cy = r.getCentreY();
+
+    // icon
+    g.setColour (ink);
+    juce::Path ic;
+    switch (index)
+    {
+        case 0: for (int i = 0; i < 4; ++i) { const float h = 6.0f + (float) ((i * 5) % 9); ic.addRectangle (x0 + (float) i * 4.0f, cy + 7.0f - h, 2.6f, h); } break;
+        case 1: { const float hs[] = { 5, 11, 14, 9, 6 }; for (int i = 0; i < 5; ++i) ic.addRectangle (x0 + (float) i * 3.4f, cy + 7.0f - hs[i], 2.0f, hs[i]); } break;
+        case 2:
+        {
+            juce::Path c;
+            c.startNewSubPath (x0, cy + 5.0f);
+            c.cubicTo (x0 + 5.0f, cy - 9.0f, x0 + 10.0f, cy + 9.0f, x0 + 16.0f, cy - 6.0f);
+            g.strokePath (c, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        }
+        case 3:
+            g.drawEllipse (x0, cy - 6.0f, 12.0f, 12.0f, 1.4f);
+            g.drawEllipse (x0 + 6.0f, cy - 6.0f, 12.0f, 12.0f, 1.4f);
+            break;
+        case 4:
+        {
+            const juce::Point<float> c (x0 + 8.0f, cy);
+            for (int i = 0; i < 8; ++i)
+            {
+                juce::Path tooth;
+                tooth.addRectangle (-1.6f, -8.0f, 3.2f, 3.5f);
+                ic.addPath (tooth, juce::AffineTransform::rotation ((float) i * juce::MathConstants<float>::pi / 4.0f).translated (c));
+            }
+            g.drawEllipse (c.x - 5.2f, c.y - 5.2f, 10.4f, 10.4f, 1.8f);
+            g.drawEllipse (c.x - 2.0f, c.y - 2.0f, 4.0f, 4.0f, 1.2f);
+            break;
+        }
+        default: break;
+    }
+    g.fillPath (ic);
+
+    g.setFont (f);
+    g.drawText (getName(), juce::Rectangle<float> (x0 + 26.0f, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
+FooterBar::FooterBar (AnalysisHub& h) : hub (h)
+{
+    setOpaque (true);
+    auto& st = hub.processor.getState();
+    monoButton.setTooltip ("Sums the output to mono to check mono compatibility (metering is unaffected)");
+    holdButton.setTooltip ("On: peak markers hold the maximum until Reset. Off: markers fall back after 2 s");
+    addAndMakeVisible (monoButton);
+    addAndMakeVisible (holdButton);
+    monoAtt = std::make_unique<ButtonAttachment> (st, ParamIDs::mono, monoButton);
+    holdAtt = std::make_unique<ButtonAttachment> (st, ParamIDs::peakHold, holdButton);
+    infoButton.onClick = [this] { if (onInfo) onInfo(); };
+    infoButton.setTooltip ("About Peace Monitor");
+    addAndMakeVisible (infoButton);
+}
+
+void FooterBar::resized()
+{
+    monoButton.setBounds (944, 14, 110, 26);
+    holdButton.setBounds (1072, 14, 140, 26);
+    infoButton.setBounds (1228, 12, 30, 30);
+}
+
+void FooterBar::InfoButton::paintButton (juce::Graphics& g, bool over, bool)
+{
+    auto r = getLocalBounds().toFloat().reduced (3.0f);
+    g.setColour (over ? theme::text : silver);
+    g.drawEllipse (r, 1.3f);
+    g.setFont (semibold (15.0f));
+    g.drawText ("i", r, juce::Justification::centred, false);
+}
+
+void FooterBar::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0f0f11), 0, 0, juce::Colour (0xff161618), 0, r.getBottom(), false));
+    g.fillRect (r);
+    g.setColour (juce::Colours::black);
+    g.fillRect (0.0f, 0.0f, r.getWidth(), 1.0f);
+    g.setColour (border);
+    g.fillRect (0.0f, 1.0f, r.getWidth(), 1.0f);
+
+    g.setColour (silver);
+    g.setFont (medium (15.0f, 0.1f));
+    g.drawText ("PEACE MONITOR", juce::Rectangle<float> (24.0f, 9.0f, 170.0f, 20.0f), juce::Justification::centredLeft, false);
+    g.setColour (dim);
+    g.setFont (regular (11.5f, 0.06f));
+    g.drawText ("v" + juce::String (JucePlugin_VersionString) + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  PEACE AUDIO INC.",
+                juce::Rectangle<float> (24.0f, 28.0f, 180.0f, 14.0f), juce::Justification::centredLeft, false);
+    g.setColour (borderHi);
+    g.fillRect (206.0f, 12.0f, 1.0f, 28.0f);
+
+    // momentary loudness sparkline (last 20 s)
+    {
+        auto sp = juce::Rectangle<float> (220.0f, 12.0f, 140.0f, 28.0f);
+        juce::Path p;
+        const int N = AnalysisHub::historyLength;
+        for (int i = 0; i < N; ++i)
+        {
+            const int idx = (hub.historyPos + 1 + i) % N;
+            const float v = juce::jlimit (-48.0f, 0.0f, hub.momentaryHistory[idx]);
+            const float x = sp.getX() + sp.getWidth() * (float) i / (float) (N - 1);
+            const float y = juce::jmap (v, 0.0f, -48.0f, sp.getY(), sp.getBottom());
+            if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        g.setColour (silver.withAlpha (0.55f));
+        g.strokePath (p, juce::PathStrokeType (1.0f));
+        const float ty = juce::jmap (juce::jlimit (-48.0f, 0.0f, hub.processor.getTargetLufs()), 0.0f, -48.0f, sp.getY(), sp.getBottom());
+        g.setColour (gold.withAlpha (0.5f));
+        g.fillRect (sp.getX(), ty, sp.getWidth(), 1.0f);
+    }
+
+    // status / alerts
+    auto& rd = hub.readings;
+    const float thr = hub.processor.getState().getRawParameterValue (ParamIDs::corrAlert)->load();
+    const float tpMax = juce::jmax (pm::gainToDb (rd.truePeakMax[0].load()), pm::gainToDb (rd.truePeakMax[1].load()));
+    const bool audible = rd.momentary.load() > -70.0f;
+
+    juce::StringArray alerts;
+    if (tpMax > hub.processor.getTruePeakLimit())
+        alerts.add ("TRUE PEAK OVER LIMIT  " + formatSigned (tpMax) + " dBTP");
+
+    // Phase alerts must persist for 0.5 s to show, and stay visible for 1.5 s (no flicker).
+    juce::String phase;
+    const juce::String dot (juce::CharPointer_UTF8 ("\xc2\xb7"));
+    if (audible && rd.correlation.load() < thr)
+        phase = "PHASE ALERT  " + dot + "  NEGATIVE CORRELATION";
+    else if (audible)
+        for (int b = 0; b < 4; ++b)
+            if (rd.bandCorrelation[(size_t) b].load() < thr)
+            {
+                phase = "PHASE ALERT  " + dot + "  " + viewhelpers::bandName (b) + " BAND";
+                break;
+            }
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    if (phase.isNotEmpty())
+    {
+        if (phaseAlertSince < 0.0) phaseAlertSince = now;
+        if (now - phaseAlertSince >= 0.5) { lastPhaseAlert = phase; phaseAlertUntil = now + 1.5; }
+    }
+    else
+        phaseAlertSince = -1.0;
+    if (now < phaseAlertUntil && lastPhaseAlert.isNotEmpty())
+        alerts.add (lastPhaseAlert);
+    if (rd.peakMax[0].load() >= 1.0f || rd.peakMax[1].load() >= 1.0f)
+        alerts.add ("DIGITAL CLIP");
+
+    auto centre = juce::Rectangle<float> (380.0f, 0.0f, 540.0f, r.getHeight());
+    if (alerts.isEmpty())
+    {
+        g.setColour (dim);
+        g.setFont (regular (12.5f, 0.28f));
+        g.drawText ("MASTERING REFERENCE  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  ITU-R BS.1770-4  "
+                        + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  EBU R128",
+                    centre, juce::Justification::centred, false);
+    }
+    else
+    {
+        const auto s = alerts.joinIntoString ("     ");
+        const auto f = medium (13.0f, 0.12f);
+        const float tw = theme::textWidth (f, s);
+        const float x = centre.getCentreX() - (tw + 18.0f) * 0.5f;
+        const bool blink = (juce::Time::getMillisecondCounter() / 500) % 2 == 0;
+        g.setColour (alert.withAlpha (blink ? 1.0f : 0.35f));
+        g.fillEllipse (x, centre.getCentreY() - 4.0f, 8.0f, 8.0f);
+        g.setColour (alert.brighter (0.15f));
+        g.setFont (f);
+        g.drawText (s, juce::Rectangle<float> (x + 18.0f, centre.getY(), tw + 4.0f, centre.getHeight()), juce::Justification::centredLeft, false);
+    }
+}
+
+//==============================================================================
+void AboutOverlay::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.72f));
+    auto card = juce::Rectangle<float> (560.0f, 360.0f).withCentre (getLocalBounds().toFloat().getCentre());
+    drawPanel (g, card, 10.0f);
+    auto b = card.reduced (36.0f, 28.0f);
+
+    drawLogo (g, b.removeFromTop (70.0f).withSizeKeepingCentre (90.0f, 66.0f));
+    b.removeFromTop (8.0f);
+    g.setColour (text);
+    g.setFont (light (30.0f, 0.14f));
+    g.drawText ("PEACE MONITOR", b.removeFromTop (36.0f), juce::Justification::centred, false);
+    g.setColour (silver);
+    g.setFont (regular (13.0f, 0.15f));
+    g.drawText ("PROFESSIONAL MASTERING ANALYZER  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  v" + JucePlugin_VersionString,
+                b.removeFromTop (20.0f), juce::Justification::centred, false);
+    b.removeFromTop (14.0f);
+    g.setColour (dim);
+    g.setFont (regular (14.0f));
+    g.drawFittedText ("Loudness per ITU-R BS.1770-4 and EBU R128 (Tech 3341 / 3342).\n"
+                      "True peak with 4x oversampling (2x at 88.2/96 kHz).\n"
+                      "Transparent analysis: the audio is never modified unless Mono is on.",
+                      b.removeFromTop (60.0f).toNearestInt(), juce::Justification::centred, 3);
+    b.removeFromTop (8.0f);
+    g.setColour (gold);
+    g.setFont (medium (13.0f, 0.2f));
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO INC.", b.removeFromTop (18.0f), juce::Justification::centred, false);
+    g.setColour (faint);
+    g.setFont (regular (12.0f));
+    g.drawText ("Click anywhere to close", b.removeFromBottom (16.0f), juce::Justification::centred, false);
+}
+
+//==============================================================================
+MainPage::MainPage (AnalysisHub& h)
+    : integrated (h, LevelMeterPanel::Kind::integrated), shortTerm (h, LevelMeterPanel::Kind::shortTerm),
+      momentary (h, LevelMeterPanel::Kind::momentary), rms (h, LevelMeterPanel::Kind::rms),
+      truePeak (h, LevelMeterPanel::Kind::truePeak), scope (h), bands (h), spectrum (h), tonal (h), control (h.processor)
+{
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &rms, &truePeak,
+                                                                         &scope, &bands, &spectrum, &tonal, &control })
+        addAndMakeVisible (c);
+}
+
+void MainPage::resized()
+{
+    int x = 16;
+    for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
+    {
+        m->setBounds (x, 0, 128, 324);
+        x += 136;
+    }
+    scope.setBounds (696, 0, 272, 324);
+    bands.setBounds (976, 0, 288, 324);
+    spectrum.setBounds (16, 332, 684, 248);
+    tonal.setBounds (708, 332, 316, 248);
+    control.setBounds (1032, 332, 232, 248);
+}
+
+void MainPage::animate()
+{
+    control.refresh();
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &rms, &truePeak,
+                                                                         &scope, &bands, &spectrum, &tonal })
+        c->repaint();
+    control.repaint();
+}
+
+//==============================================================================
+SpectrumPage::SpectrumPage (AnalysisHub& h) : spectrum (h, true)
+{
+    auto& st = h.processor.getState();
+    addAndMakeVisible (spectrum);
+    addAndMakeVisible (side);
+
+    mode.addItemList (st.getParameter (ParamIDs::specMode)->getAllValueStrings(), 1);
+    speed.addItemList (st.getParameter (ParamIDs::specSpeed)->getAllValueStrings(), 1);
+    smoothing.addItemList (st.getParameter (ParamIDs::specSmoothing)->getAllValueStrings(), 1);
+    ControlsPanel::styleSlider (slope);
+    slope.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 120, 22);
+    slope.setTextValueSuffix (" dB/oct");
+
+    side.addRow ("Channels", mode);
+    side.addRow ("Speed", speed);
+    side.addRow ("Smoothing", smoothing);
+    side.addRow ("Slope", slope, 52);
+    side.addNote ("Slope tilts the display around 1 kHz.\n4.5 dB/oct makes a typical master look flat.");
+    side.addNote ("");
+    side.addNote ("Hover the graph to read frequency, note and level.");
+    side.addNote ("Double-click to clear the dashed peak curve.");
+
+    modeAtt = std::make_unique<ComboAttachment> (st, ParamIDs::specMode, mode);
+    speedAtt = std::make_unique<ComboAttachment> (st, ParamIDs::specSpeed, speed);
+    smoothAtt = std::make_unique<ComboAttachment> (st, ParamIDs::specSmoothing, smoothing);
+    slopeAtt = std::make_unique<SliderAttachment> (st, ParamIDs::specSlope, slope);
+}
+
+void SpectrumPage::resized()
+{
+    spectrum.setBounds (16, 0, 988, 580);
+    side.setBounds (1012, 0, 252, 580);
+}
+
+//==============================================================================
+TonalPage::TonalPage (AnalysisHub& h) : tonal (h, true), summary (h)
+{
+    addAndMakeVisible (tonal);
+    addAndMakeVisible (summary);
+}
+
+void TonalPage::resized()
+{
+    tonal.setBounds (16, 0, 908, 580);
+    summary.setBounds (932, 0, 332, 580);
+}
+
+void TonalPage::Summary::paint (juce::Graphics& g)
+{
+    paintBackground (g);
+    auto b = getLocalBounds().toFloat().reduced (18.0f, 10.0f);
+    drawPanelTitle (g, b.removeFromTop (28.0f), "Balance Summary");
+    b.removeFromTop (8.0f);
+
+    const int genre = juce::jlimit (0, (int) pm::kGenres.size() - 1, (int) param (ParamIDs::genre));
+    const auto& ref = pm::kGenres[(size_t) genre];
+    drawSmallCaps (g, b.removeFromTop (16.0f), "Reference", dim, 11.5f);
+    g.setColour (text);
+    g.setFont (regular (22.0f));
+    g.drawText (ref.name, b.removeFromTop (30.0f), juce::Justification::centredLeft, false);
+    b.removeFromTop (12.0f);
+
+    bool valid = false;
+    const auto dev = TonalBalanceView::computeDeviation (hub, valid);
+    static const char* labels[] = { "Bass", "Low Mid", "High Mid", "High" };
+    for (int i = 0; i < 4; ++i)
+    {
+        auto row = b.removeFromTop (40.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.fillRect (row.getX(), row.getBottom() - 1.0f, row.getWidth(), 1.0f);
+        drawSmallCaps (g, row, labels[i], silver, 12.5f);
+        if (! valid) continue;
+        const float d = dev[(size_t) i];
+        juce::String verdict = std::abs (d) <= 2.0f ? "IN RANGE" : (d > 0 ? "TOO MUCH" : "TOO LITTLE");
+        g.setColour (std::abs (d) <= 2.0f ? silver : goldLight);
+        g.setFont (medium (11.5f, 0.08f));
+        g.drawText (verdict, row.withTrimmedRight (78.0f), juce::Justification::centredRight, false);
+        g.setColour (text);
+        g.setFont (regular (19.0f));
+        g.drawText (formatSigned (d) + " dB", row, juce::Justification::centredRight, false);
+    }
+
+    b.removeFromTop (22.0f);
+    drawSmallCaps (g, b.removeFromTop (16.0f), "Typical loudness for this style", dim, 11.5f);
+    auto& rd = hub.readings;
+    auto line = [&] (const juce::String& name, const juce::String& typical, float value, float lo, float hi, const juce::String& unit)
+    {
+        auto row = b.removeFromTop (36.0f);
+        drawSmallCaps (g, row.removeFromTop (16.0f), name + "   " + typical, silver, 12.0f);
+        const bool has = value > -99.0f;
+        g.setColour (! has ? dim : (value >= lo && value <= hi ? text : goldLight));
+        g.setFont (regular (17.0f));
+        g.drawText (has ? "Your mix:  " + juce::String (value, 1) + unit : juce::String ("Your mix:  --"), row, juce::Justification::centredLeft, false);
+    };
+    const juce::String dash (juce::CharPointer_UTF8 (" \xe2\x80\x93 "));
+    line ("Integrated", juce::String (ref.lufsLow, 0) + dash + juce::String (ref.lufsHigh, 0) + " LUFS", rd.integrated.load(), ref.lufsLow, ref.lufsHigh, " LUFS");
+    line ("Loudness range", juce::String (ref.lraLow, 0) + dash + juce::String (ref.lraHigh, 0) + " LU",
+          rd.integrated.load() > -99.f ? rd.loudnessRange.load() : -150.f, ref.lraLow, ref.lraHigh, " LU");
+
+    g.setColour (faint);
+    g.setFont (regular (12.5f));
+    g.drawFittedText ("Reference curves and loudness ranges are approximate guides taken from typical commercial releases. "
+                      "Trust your ears and your references.", b.removeFromBottom (54.0f).toNearestInt(), juce::Justification::bottomLeft, 4);
+}
+
+//==============================================================================
+StereoPage::StereoPage (AnalysisHub& h) : scope (h, true), bands (h), stats (h), history (h)
+{
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &scope, &bands, &stats, &history })
+        addAndMakeVisible (c);
+}
+
+void StereoPage::resized()
+{
+    scope.setBounds (16, 0, 480, 580);
+    bands.setBounds (504, 0, 376, 324);
+    stats.setBounds (888, 0, 376, 324);
+    history.setBounds (504, 332, 760, 248);
+}
+
+void StereoPage::animate()
+{
+    scope.repaint(); bands.repaint(); stats.repaint(); history.repaint();
+}
+
+//==============================================================================
+SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
+{
+    setOpaque (true);
+    auto& st = proc.getState();
+
+    auto slider = [&] (juce::Slider& s, const char* id, const juce::String& suffix = {})
+    {
+        ControlsPanel::styleSlider (s, suffix);
+        sliderAtts.add (new SliderAttachment (st, id, s));
+    };
+    auto combo = [&] (juce::ComboBox& c, const char* id)
+    {
+        c.addItemList (st.getParameter (id)->getAllValueStrings(), 1);
+        comboAtts.add (new ComboAttachment (st, id, c));
+    };
+    auto toggle = [&] (juce::ToggleButton& t, const char* id)
+    {
+        t.setButtonText ({});
+        buttonAtts.add (new ButtonAttachment (st, id, t));
+    };
+
+    slider (x1, ParamIDs::xover1);
+    slider (x2, ParamIDs::xover2);
+    slider (x3, ParamIDs::xover3);
+    crossovers.addRow ("Low  |  Low Mid", x1);
+    crossovers.addRow ("Low Mid  |  High Mid", x2);
+    crossovers.addRow ("High Mid  |  High", x3);
+    crossovers.addRow ({}, defaultsButton, 32, true);
+    crossovers.addNote ("Default bands: 20-120 Hz, 120-500 Hz,\n500 Hz-2 kHz and 2-20 kHz (Linkwitz-Riley 24 dB/oct).");
+    defaultsButton.onClick = [this]
+    {
+        for (auto [id, v] : { std::pair<const char*, float> { ParamIDs::xover1, 120.f }, { ParamIDs::xover2, 500.f }, { ParamIDs::xover3, 2000.f } })
+            if (auto* prm = proc.getState().getParameter (id))
+                prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+    };
+
+    combo (platform, ParamIDs::platform);
+    slider (customLufs, ParamIDs::customLufs, " LUFS");
+    slider (customTp, ParamIDs::customTp, " dBTP");
+    toggle (autoReset, ParamIDs::autoReset);
+    loudness.addRow ("Platform / Target", platform);
+    loudness.addRow ("Custom Target", customLufs);
+    loudness.addRow ("Custom TP Limit", customTp);
+    loudness.addRow ("Reset on Play", autoReset);
+    loudness.addNote ("Custom values apply when the target is set to \"Custom\".");
+
+    combo (mode, ParamIDs::specMode);
+    combo (speed, ParamIDs::specSpeed);
+    combo (smoothing, ParamIDs::specSmoothing);
+    slider (slope, ParamIDs::specSlope, " dB/oct");
+    combo (genre, ParamIDs::genre);
+    spectrum.addRow ("Channels", mode);
+    spectrum.addRow ("Speed", speed);
+    spectrum.addRow ("Smoothing", smoothing);
+    spectrum.addRow ("Slope", slope);
+    spectrum.addRow ("Genre Reference", genre);
+
+    slider (corrAlert, ParamIDs::corrAlert);
+    toggle (autoGain, ParamIDs::scopeAutoGain);
+    toggle (peakHold, ParamIDs::peakHold);
+    toggle (mono, ParamIDs::mono);
+    stereo.addRow ("Phase Alert Below", corrAlert);
+    stereo.addRow ("Scope Auto Gain", autoGain);
+    stereo.addRow ("Peak Hold", peakHold);
+    stereo.addRow ("Mono Monitoring", mono);
+
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &crossovers, &loudness, &spectrum, &stereo, &about })
+        addAndMakeVisible (c);
+}
+
+void SettingsPage::resized()
+{
+    crossovers.setBounds (16, 0, 410, 300);
+    loudness.setBounds (435, 0, 410, 300);
+    spectrum.setBounds (854, 0, 410, 300);
+    stereo.setBounds (16, 308, 410, 272);
+    about.setBounds (435, 308, 829, 272);
+}
+
+void SettingsPage::About::paint (juce::Graphics& g)
+{
+    g.fillAll (background);
+    drawPanel (g, getLocalBounds().toFloat().reduced (0.5f));
+    auto b = getLocalBounds().toFloat().reduced (28.0f, 22.0f);
+    auto left = b.removeFromLeft (170.0f);
+    drawLogo (g, left.withSizeKeepingCentre (130.0f, 100.0f));
+    b.removeFromLeft (24.0f);
+
+    g.setColour (text);
+    g.setFont (light (30.0f, 0.14f));
+    g.drawText ("PEACE MONITOR", b.removeFromTop (38.0f), juce::Justification::centredLeft, false);
+    g.setColour (silver);
+    g.setFont (regular (13.0f, 0.15f));
+    g.drawText ("PROFESSIONAL MASTERING ANALYZER  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  VERSION " + JucePlugin_VersionString,
+                b.removeFromTop (20.0f), juce::Justification::centredLeft, false);
+    b.removeFromTop (14.0f);
+    g.setColour (dim);
+    g.setFont (regular (14.5f));
+    g.drawFittedText ("Loudness: ITU-R BS.1770-4 K-weighting and gating, EBU R128 momentary (400 ms), short-term (3 s), "
+                      "integrated and loudness range (EBU Tech 3342).\n"
+                      "Peaks: sample peak and true peak (4x oversampling up to 48 kHz, 2x up to 96 kHz).\n"
+                      "RMS: 300 ms window in dBFS, no +3 dB sine compensation.\n"
+                      "Stereo: correlation, 4-band correlation, width, mid/side and vectorscope.",
+                      b.removeFromTop (110.0f).toNearestInt(), juce::Justification::topLeft, 8);
+    g.setColour (gold);
+    g.setFont (medium (13.0f, 0.2f));
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO INC.  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DESIGNED BY NACHO PEACE",
+                b.removeFromBottom (20.0f), juce::Justification::centredLeft, false);
+}

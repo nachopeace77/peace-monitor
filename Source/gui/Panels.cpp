@@ -62,8 +62,12 @@ namespace
         auto f = script (34.0f);
         const float w = theme::textWidth (f, name);
         auto textArea = area.withTrimmedBottom (4.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff6f6f8), textArea.getRight() - w, textArea.getY(),
-                                                 juce::Colour (0xff9da1a9), textArea.getRight(), textArea.getBottom(), false));
+        // Gold signature, metallic like the logo
+        juce::ColourGradient sig (goldLight, textArea.getRight() - w, textArea.getY(),
+                                  goldDark, textArea.getRight(), textArea.getBottom(), false);
+        sig.addColour (0.45, juce::Colour (0xfff6dc9a));
+        sig.addColour (0.7, gold);
+        g.setGradientFill (sig);
         g.setFont (f);
         g.drawText (name, textArea, juce::Justification::centredRight, false);
 
@@ -73,7 +77,7 @@ namespace
         juce::Path swash;
         swash.startNewSubPath (x0, y + 1.0f);
         swash.cubicTo (x0 + w * 0.35f, y - 2.5f, x0 + w * 0.7f, y + 2.0f, x1, y - 3.0f);
-        g.setGradientFill (juce::ColourGradient (gold.withAlpha (0.0f), x0, y, gold.withAlpha (0.85f), x1, y, false));
+        g.setGradientFill (juce::ColourGradient (silver.withAlpha (0.0f), x0, y, silver.withAlpha (0.7f), x1, y, false));
         g.strokePath (swash, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 }
@@ -305,16 +309,24 @@ void HeaderBar::paint (juce::Graphics& g)
         g.fillRect (cx - 260.0f, r.getBottom() - 1.0f, 520.0f, 1.0f);
     }
 
-    drawLogo (g, { 24.0f, 14.0f, 58.0f, 44.0f });
+    drawLogo (g, { 22.0f, 11.0f, 72.0f, 50.0f });
     g.setColour (borderHi);
     g.fillRect (100.0f, 18.0f, 1.0f, 36.0f);
 
     g.setColour (text);
     g.setFont (light (31.0f, 0.14f));
     g.drawText ("PEACE MONITOR", juce::Rectangle<float> (116.0f, 10.0f, 290.0f, 34.0f), juce::Justification::centredLeft, false);
-    g.setColour (silver);
-    g.setFont (regular (11.5f, 0.17f));
-    g.drawText ("PROFESSIONAL MASTERING ANALYZER", juce::Rectangle<float> (117.0f, 43.0f, 290.0f, 16.0f), juce::Justification::centredLeft, false);
+    {
+        // Gold subtitle, same metallic gradient family as the logo and signature
+        const auto area = juce::Rectangle<float> (117.0f, 43.0f, 290.0f, 16.0f);
+        const auto f = medium (11.5f, 0.17f);
+        const float tw = theme::textWidth (f, "PROFESSIONAL MASTERING ANALYZER");
+        juce::ColourGradient sub (goldLight, area.getX(), area.getY(), gold, area.getX() + tw, area.getBottom(), false);
+        sub.addColour (0.5, juce::Colour (0xfff6dc9a));
+        g.setGradientFill (sub);
+        g.setFont (f);
+        g.drawText ("PROFESSIONAL MASTERING ANALYZER", area, juce::Justification::centredLeft, false);
+    }
 
     drawSignature (g, { 1078.0f, 9.0f, 186.0f, 56.0f }, customSignature);
 }
@@ -436,11 +448,11 @@ void FooterBar::paint (juce::Graphics& g)
 
     g.setColour (silver);
     g.setFont (medium (15.0f, 0.1f));
-    g.drawText ("PEACE MONITOR", juce::Rectangle<float> (24.0f, 9.0f, 170.0f, 20.0f), juce::Justification::centredLeft, false);
+    g.drawText ("PEACE AUDIO INC.", juce::Rectangle<float> (24.0f, 9.0f, 176.0f, 20.0f), juce::Justification::centredLeft, false);
     g.setColour (dim);
     g.setFont (regular (11.5f, 0.06f));
-    g.drawText ("v" + juce::String (JucePlugin_VersionString) + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  PEACE AUDIO INC.",
-                juce::Rectangle<float> (24.0f, 28.0f, 180.0f, 14.0f), juce::Justification::centredLeft, false);
+    g.drawText ("v" + juce::String (JucePlugin_VersionString),
+                juce::Rectangle<float> (24.0f, 28.0f, 176.0f, 14.0f), juce::Justification::centredLeft, false);
     g.setColour (borderHi);
     g.fillRect (206.0f, 12.0f, 1.0f, 28.0f);
 
@@ -572,8 +584,9 @@ void MainPage::resized()
     int x = 16;
     for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
     {
-        m->setBounds (x, 0, 128, 324);
-        x += 136;
+        const int w = (m == &rms) ? 160 : 120;   // RMS is wider: L | Dynamic | R
+        m->setBounds (x, 0, w, 324);
+        x += w + 8;
     }
     scope.setBounds (696, 0, 272, 324);
     bands.setBounds (976, 0, 288, 324);
@@ -762,6 +775,8 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     loudness.addRow ("Custom Target", customLufs);
     loudness.addRow ("Custom TP Limit", customTp);
     loudness.addRow ("Reset on Play", autoReset);
+    combo (numRefresh, ParamIDs::numRefresh);
+    loudness.addRow ("Number Refresh", numRefresh);
     loudness.addNote ("Custom values apply when the target is set to \"Custom\".");
 
     combo (mode, ParamIDs::specMode);
@@ -783,6 +798,8 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     stereo.addRow ("Scope Auto Gain", autoGain);
     stereo.addRow ("Peak Hold", peakHold);
     stereo.addRow ("Mono Monitoring", mono);
+    combo (rmsMode, ParamIDs::rmsMode);
+    stereo.addRow ("RMS Calibration", rmsMode);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &crossovers, &loudness, &spectrum, &stereo, &about })
         addAndMakeVisible (c);
@@ -819,7 +836,7 @@ void SettingsPage::About::paint (juce::Graphics& g)
     g.drawFittedText ("Loudness: ITU-R BS.1770-4 K-weighting and gating, EBU R128 momentary (400 ms), short-term (3 s), "
                       "integrated and loudness range (EBU Tech 3342).\n"
                       "Peaks: sample peak and true peak (4x oversampling up to 48 kHz, 2x up to 96 kHz).\n"
-                      "RMS: 300 ms window in dBFS, no +3 dB sine compensation.\n"
+                      "RMS: 300 ms window in dBFS, AES17 calibration (a sine reads its peak value) + Dynamic (peak - RMS).\n"
                       "Stereo: correlation, 4-band correlation, width, mid/side and vectorscope.",
                       b.removeFromTop (110.0f).toNearestInt(), juce::Justification::topLeft, 8);
     g.setColour (gold);

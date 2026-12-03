@@ -177,6 +177,27 @@ void LevelMeterPanel::drawBar (juce::Graphics& g, juce::Rectangle<float> r, floa
     }
 }
 
+void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float dynamicDb)
+{
+    // Floating Dynamic block (peak - RMS) on the same dB scale as the bars:
+    // it touches the top edge at 0 dB and moves down as the dynamics grow.
+    g.setColour (well);
+    g.fillRect (r.expanded (1.0f, 2.0f));
+    g.setColour (juce::Colour (0xff1b1b1e));
+    g.fillRect (r.getCentreX() - 0.5f, r.getY(), 1.0f, r.getHeight());   // guide rail
+
+    const float blockH = 12.0f;
+    const float d = juce::jlimit (0.0f, scaleTop - scaleBottom, dynamicDb);
+    const float yTop = juce::jmin (juce::jmap (scaleTop - d, scaleTop, scaleBottom, r.getY(), r.getBottom()), r.getBottom() - blockH);
+    auto block = juce::Rectangle<float> (r.getX(), yTop, r.getWidth(), blockH);
+    g.setColour (gold.withAlpha (0.18f));
+    g.fillRect (block.expanded (1.5f, 1.5f));
+    g.setGradientFill (juce::ColourGradient (goldLight, 0, block.getY(), gold, 0, block.getBottom(), false));
+    g.fillRect (block);
+    g.setColour (juce::Colours::white.withAlpha (0.55f));
+    g.fillRect (block.getX(), block.getY(), block.getWidth(), 1.0f);
+}
+
 void LevelMeterPanel::paint (juce::Graphics& g)
 {
     paintBackground (g);
@@ -196,7 +217,7 @@ void LevelMeterPanel::paint (juce::Graphics& g)
         case Kind::integrated:
         {
             l2 = "INTEGRATED";
-            const float i = rd.integrated.load();
+            const float i = hub.display.integrated;
             value = formatLevel (i);
             foot1 = "LRA  " + juce::String (rd.loudnessRange.load(), 1) + " LU";
             foot2 = juce::String (juce::CharPointer_UTF8 ("\xce\x94 ")) + "TARGET  " + (i > -99.f ? formatSigned (i - target) + " LU" : juce::String ("--"));
@@ -204,14 +225,14 @@ void LevelMeterPanel::paint (juce::Graphics& g)
         }
         case Kind::shortTerm:
             l2 = "SHORT-TERM";
-            value = formatLevel (rd.shortTerm.load());
+            value = formatLevel (hub.display.shortTerm);
             foot1 = "MAX  " + formatLevel (rd.maxShortTerm.load());
             foot2 = "TARGET  " + juce::String (target, 1);
             break;
         case Kind::momentary:
         {
             l2 = "MOMENTARY";
-            value = formatLevel (rd.momentary.load());
+            value = formatLevel (hub.display.momentary);
             foot1 = "MAX  " + formatLevel (rd.maxMomentary.load());
             const float i = rd.integrated.load();
             foot2 = "PLR  " + (i > -99.f && tpMaxDb > -99.f ? juce::String (tpMaxDb - i, 1) + " LU" : juce::String ("--"));
@@ -219,9 +240,9 @@ void LevelMeterPanel::paint (juce::Graphics& g)
         }
         case Kind::rms:
             l1 = "RMS"; l2 = "STEREO"; unit = "dBFS";
-            value = formatLevel (rd.rmsStereoDb.load());
-            foot1 = "L  " + formatLevel (rd.rmsDb[0].load());
-            foot2 = "R  " + formatLevel (rd.rmsDb[1].load());
+            value = formatLevel (hub.display.rmsStereo);
+            foot1 = "L  " + formatLevel (hub.display.rmsL);
+            foot2 = "R  " + formatLevel (hub.display.rmsR);
             break;
         case Kind::truePeak:
         {
@@ -264,7 +285,7 @@ void LevelMeterPanel::paint (juce::Graphics& g)
     g.drawText (foot2, foot, juce::Justification::centred, false);
 
     // ---- Scale + bars
-    b.removeFromTop (8.0f);
+    b.removeFromTop (kind == Kind::rms ? 20.0f : 8.0f);   // RMS: room for the Dynamic readout
     b.removeFromBottom (8.0f);
     auto scale = b.removeFromLeft (26.0f);
     auto bars = b.reduced (6.0f, 0.0f);
@@ -310,9 +331,27 @@ void LevelMeterPanel::paint (juce::Graphics& g)
             marker (target, gold.withAlpha (0.7f), single);
             break;
         case Kind::rms:
-            drawBar (g, left, rd.rmsDb[0].load(), hub.peak[0].hold, 1.0f, true, gold);
-            drawBar (g, right, rd.rmsDb[1].load(), hub.peak[1].hold, 1.0f, true, gold);
+        {
+            // L bar | Dynamic L | Dynamic R | R bar
+            const float bw = 16.0f, dw = 7.0f, gap = 5.0f;
+            auto group = bars.withSizeKeepingCentre (bw * 2.0f + dw * 2.0f + gap * 2.0f + 3.0f, bars.getHeight());
+            auto lBar = group.removeFromLeft (bw);
+            auto rBar = group.removeFromRight (bw);
+            group.reduce (gap, 0.0f);
+            auto dL = group.removeFromLeft (dw), dR = group.removeFromRight (dw);
+            drawBar (g, lBar, hub.rmsDb (0), hub.peak[0].hold, 6.0f, true, gold);
+            drawBar (g, rBar, hub.rmsDb (1), hub.peak[1].hold, 6.0f, true, gold);
+            drawDynamic (g, dL, hub.dynamic[0]);
+            drawDynamic (g, dR, hub.dynamic[1]);
+            // Dynamic readout above the meter
+            const auto label = juce::Rectangle<float> (bars.getX() - 20.0f, bars.getY() - 19.0f, bars.getWidth() + 40.0f, 13.0f);
+            const juce::String dl = juce::String (hub.display.dynL, 1), dr = juce::String (hub.display.dynR, 1);
+            const juce::String txt = "DYN  " + dl + "  |  " + dr;
+            g.setColour (goldLight);
+            g.setFont (medium (11.5f, 0.06f));
+            g.drawText (txt, label, juce::Justification::centred, false);
             break;
+        }
         case Kind::truePeak:
             drawBar (g, left, hub.truePeak[0].level, hub.truePeak[0].hold, tpLimit, true, alert);
             drawBar (g, right, hub.truePeak[1].level, hub.truePeak[1].hold, tpLimit, true, alert);
@@ -401,17 +440,17 @@ void VectorscopeView::paint (juce::Graphics& g)
     if (isLarge || bottom.isEmpty()) return;
 
     // ---- correlation + width
-    const float corr = rd.correlation.load();
+    const float corr = hub.display.corr;
     auto row = bottom.removeFromTop (16.0f);
     drawSmallCaps (g, row, "Correlation", dim, 11.0f);
     g.setColour (corr < alertThr ? alert : text);
     g.setFont (medium (13.5f));
     g.drawText (formatSigned (corr, 2), row, juce::Justification::centredRight, false);
-    viewhelpers::drawCorrelationBar (g, bottom.removeFromTop (12.0f).reduced (2.0f, 1.0f), corr, rd.minCorrelation.load(), alertThr);
+    viewhelpers::drawCorrelationBar (g, bottom.removeFromTop (12.0f).reduced (2.0f, 1.0f), hub.corrSmooth, rd.minCorrelation.load(), alertThr);
     bottom.removeFromTop (5.0f);
     auto row2 = bottom.removeFromTop (14.0f);
-    drawSmallCaps (g, row2, "Width  " + juce::String (juce::roundToInt (rd.width.load())) + " %", silver, 11.0f);
-    const float bal = rd.rmsDb[0].load() - rd.rmsDb[1].load();
+    drawSmallCaps (g, row2, "Width  " + juce::String (juce::roundToInt (hub.display.width)) + " %", silver, 11.0f);
+    const float bal = hub.display.balance;
     drawSmallCaps (g, row2, "Balance  " + (rd.rmsDb[0].load() > -99.f ? formatSigned (bal) + " dB" : juce::String ("--")),
                    silver, 11.0f, juce::Justification::centredRight);
 }
@@ -448,7 +487,7 @@ void BandCorrelationView::paint (juce::Graphics& g)
         auto bar = row.reduced (6.0f, 0.0f).withSizeKeepingCentre (row.getWidth() - 12.0f, 12.0f);
         barX0 = bar.getX(); barX1 = bar.getRight();
 
-        const float v = rd.bandCorrelation[(size_t) i].load();
+        const float v = hub.display.band[i];
         const float vmin = rd.bandMinCorrelation[(size_t) i].load();
         const bool isAlert = v < alertThr;
 
@@ -459,7 +498,7 @@ void BandCorrelationView::paint (juce::Graphics& g)
         g.setFont (regular (12.5f));
         g.drawText (rangeText (edges[(size_t) i], edges[(size_t) i + 1]), name.withTrimmedTop (name.getHeight() * 0.55f), juce::Justification::topLeft, false);
 
-        viewhelpers::drawCorrelationBar (g, bar, v, vmin, alertThr);
+        viewhelpers::drawCorrelationBar (g, bar, hub.bandSmooth[i], vmin, alertThr);
 
         g.setColour (isAlert ? alert : text);
         g.setFont (regular (21.0f));
@@ -485,8 +524,8 @@ void BandCorrelationView::paint (juce::Graphics& g)
     g.fillRect (msRow.getX(), msRow.getY(), msRow.getWidth(), 1.0f);
     auto half = msRow.withTrimmedTop (5.0f);
     auto leftHalf = half.removeFromLeft (half.getWidth() * 0.5f);
-    drawSmallCaps (g, leftHalf, "Mid  " + formatLevel (rd.midRmsDb.load()) + " dBFS", silver, 11.5f);
-    drawSmallCaps (g, half, "Side  " + formatLevel (rd.sideRmsDb.load()) + " dBFS", silver, 11.5f, juce::Justification::centredRight);
+    drawSmallCaps (g, leftHalf, "Mid  " + formatLevel (hub.display.mid) + " dBFS", silver, 11.5f);
+    drawSmallCaps (g, half, "Side  " + formatLevel (hub.display.side) + " dBFS", silver, 11.5f, juce::Justification::centredRight);
 }
 
 //==============================================================================
@@ -939,7 +978,7 @@ void StereoStatsView::paint (juce::Graphics& g)
     drawPanelTitle (g, b.removeFromTop (28.0f), "Stereo Image");
     auto& rd = hub.readings;
     const float alertThr = param (ParamIDs::corrAlert);
-    const float corr = rd.correlation.load();
+    const float corr = hub.display.corr;
 
     b.removeFromTop (6.0f);
     auto big = b.removeFromTop (54.0f);
@@ -950,14 +989,14 @@ void StereoStatsView::paint (juce::Graphics& g)
     const float mn = rd.minCorrelation.load();
     drawSmallCaps (g, big, "Min  " + (mn < 0.999f ? formatSigned (mn, 2) : juce::String ("--")), mn < alertThr ? alert : silver,
                    12.0f, juce::Justification::centredRight);
-    viewhelpers::drawCorrelationBar (g, b.removeFromTop (14.0f).reduced (1.0f, 1.0f), corr, mn, alertThr);
+    viewhelpers::drawCorrelationBar (g, b.removeFromTop (14.0f).reduced (1.0f, 1.0f), hub.corrSmooth, mn, alertThr);
     b.removeFromTop (16.0f);
 
-    const float m = rd.midRmsDb.load(), s = rd.sideRmsDb.load();
-    const float bal = rd.rmsDb[0].load() - rd.rmsDb[1].load();
+    const float m = hub.display.mid, s = hub.display.side;
+    const float bal = hub.display.balance;
     struct Row { juce::String name, value; };
     const Row rows[] = {
-        { "Stereo Width", juce::String (juce::roundToInt (rd.width.load())) + " %" },
+        { "Stereo Width", juce::String (juce::roundToInt (hub.display.width)) + " %" },
         { "Mid RMS", formatLevel (m) + " dBFS" },
         { "Side RMS", formatLevel (s) + " dBFS" },
         { "Side / Mid", (m > -99.f && s > -99.f) ? formatSigned (s - m) + " dB" : juce::String ("--") },

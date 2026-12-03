@@ -11,7 +11,7 @@ Peace Monitor es un analizador y monitor de mastering transparente: **no modific
 | Área | Qué mide | Norma / detalle |
 |---|---|---|
 | Loudness | LUFS **Integrated**, **Short-Term** (3 s), **Momentary** (400 ms), máximos, **LRA** | ITU-R BS.1770-4, EBU R128, EBU Tech 3341 / 3342 |
-| Nivel | **RMS** L / R / estéreo en **dBFS**, ventana de 300 ms, **sin** compensación +3 dB | Una senoide a 0 dBFS marca −3.01 dBFS RMS |
+| Nivel | **RMS** L / R / estéreo en **dBFS**, ventana de 300 ms, calibración **AES17** (opcional: modo puro) y medidor **Dynamic** (pico − RMS) | AES17: una senoide a 0 dBFS marca 0 dBFS RMS |
 | Picos | **Sample Peak** y **True Peak** (sobremuestreo ×4 hasta 48 kHz, ×2 hasta 96 kHz) y **PLR** | BS.1770-4, Annex 2 |
 | Estéreo | **Correlación** global, **correlación en 4 bandas** (Linkwitz-Riley 24 dB/oct), **Stereo Width**, **Mid/Side**, balance L/R, **Vectorscope**, historial de 20 s | Frecuencias de cruce ajustables en *Settings* |
 | Espectro | **Spectrum Analyzer** FFT 8192 en tiempo real: L/R, Mid/Side o suma; slope, velocidad, suavizado por octavas, curva de picos y lectura de frecuencia, nota y nivel al pasar el ratón | |

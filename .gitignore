@@ -1,0 +1,12 @@
+build/
+build-*/
+cmake-build-*/
+out/
+.vs/
+.vscode/
+.idea/
+*.user
+.DS_Store
+dist/
+Resources/fonts/*.ttf
+docs/screenshots/

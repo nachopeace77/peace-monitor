@@ -19,6 +19,7 @@ PeaceMonitorProcessor::PeaceMonitorProcessor()
     platformParam   = apvts.getRawParameterValue (ParamIDs::platform);
     customLufsParam = apvts.getRawParameterValue (ParamIDs::customLufs);
     customTpParam   = apvts.getRawParameterValue (ParamIDs::customTp);
+    corrModeParam   = apvts.getRawParameterValue (ParamIDs::corrMode);
 }
 
 APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
@@ -75,6 +76,8 @@ APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
                                                         StringArray { "AES17 (sine = peak)", "Pure (no compensation)" }, 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::numRefresh, 1 }, "Number Refresh",
                                                         StringArray { "Fast (10 / s)", "Normal (4 / s)", "Slow (2 / s)" }, 1));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::corrMode, 1 }, "Correlation Mode",
+                                                        StringArray { "Classic (analog / bx style)", "Energy (Pearson)" }, 0));
     return layout;
 }
 
@@ -131,6 +134,7 @@ void PeaceMonitorProcessor::processInternal (juce::AudioBuffer<SampleType>& buff
         engine.reset();
 
     engine.setCrossovers (x1Param->load(), x2Param->load(), x3Param->load());
+    engine.setClassicCorrelation (corrModeParam->load() < 0.5f);
 
     // ---- Analysis (input signal, before the mono monitor control)
     auto analyse = [this] (const float* l, const float* r, int ch, int n)

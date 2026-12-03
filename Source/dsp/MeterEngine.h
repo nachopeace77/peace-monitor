@@ -107,6 +107,10 @@ public:
         readings.resetCounter.fetch_add (1);
     }
 
+    /** true: classic analog-style correlation (sign(L) x sign(R), level independent, like bx_meter
+        and hardware correlation meters). false: energy-weighted Pearson correlation. */
+    void setClassicCorrelation (bool classic) noexcept { classicCorrelation = classic; }
+
     /** Sets the three crossover frequencies of the 4-band correlation meter (Hz). */
     void setCrossovers (float f1, float f2, float f3) noexcept
     {
@@ -212,7 +216,7 @@ public:
         }
 
         const bool audible = corr.ll + corr.rr > 1.0e-9;   // ~ -90 dBFS
-        const float c = (float) corr.value();
+        const float c = (float) corr.value (classicCorrelation);
         readings.correlation = c;
         if (audible) atomicMin (readings.minCorrelation, c);
 
@@ -222,7 +226,7 @@ public:
         for (int b = 0; b < kBands; ++b)
         {
             const auto& st = bandStats[(size_t) b];
-            const float v = (float) st.value();
+            const float v = (float) st.value (classicCorrelation);
             readings.bandCorrelation[(size_t) b] = v;
             if (st.ll + st.rr > 1.0e-9) atomicMin (readings.bandMinCorrelation[(size_t) b], v);
         }
@@ -234,14 +238,21 @@ private:
     struct CorrStats
     {
         double ll = 0, rr = 0, lr = 0;
+        double sg = 0;   // classic (analog-style) correlation: average of sign(L) * sign(R)
         inline void update (double l, double r, double a) noexcept
         {
             ll += a * (l * l - ll);
             rr += a * (r * r - rr);
             lr += a * (l * r - lr);
+            // Classic meters hard-limit both channels and multiply them, so every sample counts
+            // the same whatever its level. Near-silent samples (< -100 dBFS) do not move it.
+            constexpr double gate = 1.0e-5;
+            if (std::abs (l) > gate && std::abs (r) > gate)
+                sg += a * (((l > 0.0) == (r > 0.0) ? 1.0 : -1.0) - sg);
         }
-        double value() const noexcept
+        double value (bool classic) const noexcept
         {
+            if (classic) return std::max (-1.0, std::min (1.0, sg));
             const double d = std::sqrt (ll * rr);
             if (d < 1.0e-12) return 0.0;
             return std::max (-1.0, std::min (1.0, lr / d));
@@ -288,6 +299,7 @@ private:
     std::array<std::array<double, kRmsRing>, 4> rmsRing {};
 
     double corrAlpha = 0.0001;
+    bool classicCorrelation = true;
     CorrStats corr;
     double mid2 = 0.0, side2 = 0.0;
 

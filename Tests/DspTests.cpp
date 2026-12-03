@@ -140,6 +140,37 @@ int main()
         }
         check ("Bands: 60 Hz in phase -> Low band", e.readings.bandCorrelation[0], 1.0, 0.05);
         check ("Bands: 6 kHz inverted -> High band", e.readings.bandCorrelation[3], -1.0, 0.05);
+
+        // Correlation 0.5 noise: classic (analog) meter reads (2/pi)*asin(0.5) = 0.333, energy reads 0.5
+        {
+            std::mt19937 rng2 (2);
+            std::normal_distribution<float> n2 (0.f, 0.1f);
+            auto gen = [&] (int64_t, float& l, float& r) { const float a = n2 (rng2), b = n2 (rng2); l = a; r = 0.5f * a + 0.8660254f * b; };
+            e.reset(); e.setClassicCorrelation (true);
+            run (e, fs, 10.0, gen);
+            check ("Noise rho=0.5: classic correlation", e.readings.correlation, 0.3333, 0.06);
+            e.reset(); e.setClassicCorrelation (false);
+            run (e, fs, 10.0, gen);
+            check ("Noise rho=0.5: energy correlation", e.readings.correlation, 0.5, 0.06);
+
+            // Loud in-phase / quiet inverted, alternating every 200 ms
+            auto alt = [&] (int64_t n, float& l, float& r)
+            {
+                const bool loud = ((n / (int64_t) (0.2 * fs)) % 2) == 0;
+                const float a = n2 (rng2) * (loud ? 2.0f : 0.02f);
+                l = a; r = loud ? a : -a;
+            };
+            double sumC = 0, sumE = 0; int cnt = 0;
+            e.reset(); e.setClassicCorrelation (true);
+            run (e, fs, 2.0, alt);
+            for (int k = 0; k < 40; ++k) { run (e, fs, 0.05, alt); sumC += e.readings.correlation; ++cnt; }
+            e.reset(); e.setClassicCorrelation (false);
+            run (e, fs, 2.0, alt);
+            for (int k = 0; k < 40; ++k) { run (e, fs, 0.05, alt); sumE += e.readings.correlation; }
+            check ("Loud mono / quiet inverted: classic average", sumC / cnt, 0.0, 0.1);
+            check ("Loud mono / quiet inverted: energy average", sumE / cnt, 0.98, 0.03);
+            e.setClassicCorrelation (true);
+        }
     }
 
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED", failures, failures == 1 ? "" : "s");

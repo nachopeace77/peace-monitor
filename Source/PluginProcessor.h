@@ -25,6 +25,7 @@ namespace ParamIDs
     inline constexpr const char* autoReset     = "autoReset";
     inline constexpr const char* rmsMode       = "rmsMode";
     inline constexpr const char* numRefresh    = "numRefresh";
+    inline constexpr const char* corrMode      = "corrMode";
 }
 
 class PeaceMonitorProcessor final : public juce::AudioProcessor
@@ -92,6 +93,7 @@ private:
     std::atomic<float>* platformParam = nullptr;
     std::atomic<float>* customLufsParam = nullptr;
     std::atomic<float>* customTpParam = nullptr;
+    std::atomic<float>* corrModeParam = nullptr;
 
     std::atomic<bool> resetRequested { false };
     std::atomic<double> currentSampleRate { 48000.0 };

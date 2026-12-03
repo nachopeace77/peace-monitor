@@ -794,12 +794,14 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     toggle (autoGain, ParamIDs::scopeAutoGain);
     toggle (peakHold, ParamIDs::peakHold);
     toggle (mono, ParamIDs::mono);
-    stereo.addRow ("Phase Alert Below", corrAlert);
-    stereo.addRow ("Scope Auto Gain", autoGain);
-    stereo.addRow ("Peak Hold", peakHold);
-    stereo.addRow ("Mono Monitoring", mono);
+    stereo.addRow ("Phase Alert Below", corrAlert, 28);
+    stereo.addRow ("Scope Auto Gain", autoGain, 28);
+    stereo.addRow ("Peak Hold", peakHold, 28);
+    stereo.addRow ("Mono Monitoring", mono, 28);
     combo (rmsMode, ParamIDs::rmsMode);
-    stereo.addRow ("RMS Calibration", rmsMode);
+    stereo.addRow ("RMS Calibration", rmsMode, 28);
+    combo (corrMode, ParamIDs::corrMode);
+    stereo.addRow ("Correlation Mode", corrMode, 28);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &crossovers, &loudness, &spectrum, &stereo, &about })
         addAndMakeVisible (c);

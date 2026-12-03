@@ -140,6 +140,18 @@ inline void drawSmallCaps (juce::Graphics& g, juce::Rectangle<float> r, const ju
     of the N is also the stem of the P. */
 inline void drawLogo (juce::Graphics& g, juce::Rectangle<float> box)
 {
+   #if PEACE_CUSTOM_LOGO
+    // Official Peace Audio NP logo (Resources/logo.png)
+    static const juce::Image logo = juce::ImageCache::getFromMemory (BinaryData::logo_png, BinaryData::logo_pngSize);
+    if (logo.isValid())
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (logo, box, juce::RectanglePlacement::centred);
+        return;
+    }
+   #endif
+
     const float s = juce::jmin (box.getWidth(), box.getHeight() * 1.25f);
     const float h = s * 0.8f, w = s;
     auto r = juce::Rectangle<float> (w, h).withCentre (box.getCentre());

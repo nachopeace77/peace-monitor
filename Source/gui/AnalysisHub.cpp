@@ -32,6 +32,8 @@ AnalysisHub::AnalysisHub (PeaceMonitorProcessor& p)
     peakHoldParam = st.getRawParameterValue (ParamIDs::peakHold);
     speedParam    = st.getRawParameterValue (ParamIDs::specSpeed);
     autoGainParam = st.getRawParameterValue (ParamIDs::scopeAutoGain);
+    rmsModeParam  = st.getRawParameterValue (ParamIDs::rmsMode);
+    refreshParam  = st.getRawParameterValue (ParamIDs::numRefresh);
 }
 
 void AnalysisHub::clearAll()
@@ -41,6 +43,11 @@ void AnalysisHub::clearAll()
     longTermWeight = 0.0;
     for (auto& b : peak) b = {};
     for (auto& b : truePeak) b = {};
+    dynamic[0] = dynamic[1] = 0.f;
+    corrSmooth = widthSmooth = 0.f;
+    for (auto& v : bandSmooth) v = 0.f;
+    display = {};
+    displayTimer = 1.0;
     for (auto& v : momentaryHistory) v = -150.f;
     for (auto& v : correlationHistory) v = 0.f;
     for (auto& v : widthHistory) v = 0.f;
@@ -60,11 +67,44 @@ void AnalysisHub::update (double dt)
     pullAudio();
     computeSpectra (dt);
     updateBars (dt);
+    updateDisplay (dt);
 
     historyPos = (historyPos + 1) % historyLength;
     momentaryHistory[historyPos] = readings.momentary.load();
-    correlationHistory[historyPos] = readings.correlation.load();
-    widthHistory[historyPos] = readings.width.load();
+    correlationHistory[historyPos] = corrSmooth;
+    widthHistory[historyPos] = widthSmooth;
+}
+
+void AnalysisHub::updateDisplay (double dt)
+{
+    // Smooth the correlation family (bars + numbers) so it is readable but still live.
+    const float a = (float) (1.0 - std::exp (-dt / 0.35));
+    corrSmooth  += a * (readings.correlation.load() - corrSmooth);
+    widthSmooth += a * (readings.width.load() - widthSmooth);
+    for (int b = 0; b < 4; ++b)
+        bandSmooth[b] += a * (readings.bandCorrelation[(size_t) b].load() - bandSmooth[b]);
+
+    // Numbers: refreshed 10, 4 or 2 times per second.
+    static constexpr double intervals[] = { 0.1, 0.25, 0.5 };
+    const double interval = intervals[juce::jlimit (0, 2, (int) refreshParam->load())];
+    displayTimer += dt;
+    if (displayTimer < interval) return;
+    displayTimer = 0.0;
+
+    display.momentary  = readings.momentary.load();
+    display.shortTerm  = readings.shortTerm.load();
+    display.integrated = readings.integrated.load();
+    display.rmsStereo  = rmsStereoDb();
+    display.rmsL = rmsDb (0);
+    display.rmsR = rmsDb (1);
+    display.dynL = dynamic[0];
+    display.dynR = dynamic[1];
+    display.corr = corrSmooth;
+    display.width = widthSmooth;
+    display.mid = midRmsDb();
+    display.side = sideRmsDb();
+    display.balance = readings.rmsDb[0].load() - readings.rmsDb[1].load();
+    for (int b = 0; b < 4; ++b) display.band[b] = bandSmooth[b];
 }
 
 void AnalysisHub::pullAudio()
@@ -214,5 +254,10 @@ void AnalysisHub::updateBars (double dt)
     {
         updateBar (peak[c], readings.peakPending[(size_t) c].exchange (0.0f), readings.peakMax[(size_t) c].load());
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
+
+        // Dynamic = peak - RMS (AES17 referenced, so a sine reads 0 dB), lightly smoothed
+        const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
+        const float target = (peak[c].level > -100.f && rmsAes > -100.f) ? juce::jmax (0.0f, peak[c].level - rmsAes) : 0.0f;
+        dynamic[c] += (float) (1.0 - std::exp (-dt / 0.12)) * (target - dynamic[c]);
     }
 }

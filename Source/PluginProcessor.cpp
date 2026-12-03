@@ -71,6 +71,10 @@ APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
                                                        NormalisableRange<float> (-1.f, 0.5f, 0.05f), 0.f));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { ParamIDs::scopeAutoGain, 1 }, "Vectorscope Auto Gain", true));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { ParamIDs::autoReset, 1 }, "Reset On Playback Start", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::rmsMode, 1 }, "RMS Calibration",
+                                                        StringArray { "AES17 (sine = peak)", "Pure (no compensation)" }, 0));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::numRefresh, 1 }, "Number Refresh",
+                                                        StringArray { "Fast (10 / s)", "Normal (4 / s)", "Slow (2 / s)" }, 1));
     return layout;
 }
 

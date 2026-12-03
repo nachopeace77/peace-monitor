@@ -63,6 +63,8 @@ public:
     /** Correlation smoothed for display (~350 ms), used by the correlation bars. */
     float corrSmooth = 0.f, widthSmooth = 0.f;
     float bandSmooth[4] { 0.f, 0.f, 0.f, 0.f };
+    /** L/R balance (dB, positive = left louder), smoothed for the balance bar. */
+    float balanceSmooth = 0.f;
 
     /** Numeric readouts, refreshed a few times per second so they can be read comfortably.
         The bars and graphs keep updating in real time. */

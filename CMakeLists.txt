@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # ---------------------------------------------------------------------------
-#  Peace Monitor - Peace Audio inc.
+#  Peace Monitor - Peace Audio Labs
 #  Professional mastering analyzer (VST3) for Windows and macOS.
 # ---------------------------------------------------------------------------
 
@@ -32,8 +32,8 @@ endif()
 # ---------------------------------------------------------------- Plugin
 juce_add_plugin(PeaceMonitor
     PRODUCT_NAME                "Peace Monitor"
-    COMPANY_NAME                "Peace Audio inc."
-    COMPANY_COPYRIGHT           "Copyright (c) Peace Audio inc."
+    COMPANY_NAME                "Peace Audio Labs"
+    COMPANY_COPYRIGHT           "Copyright (c) Peace Audio Labs"
     BUNDLE_ID                   com.peaceaudio.peacemonitor
     PLUGIN_MANUFACTURER_CODE    Pcau
     PLUGIN_CODE                 Pmon

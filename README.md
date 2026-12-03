@@ -1,5 +1,5 @@
 # PEACE MONITOR
-**Professional Mastering Analyzer** · VST3 para Windows y macOS · by **Peace Audio inc.**
+**Professional Mastering Analyzer** · VST3 para Windows y macOS · by **Peace Audio Labs**
 *Designed by Nacho Peace*
 
 Peace Monitor es un analizador y monitor de mastering transparente: **no modifica el audio** (salvo que actives *Mono* para escuchar la compatibilidad mono). Está pensado para Fender Studio Pro, Studio One y FL Studio, y para cualquier DAW compatible con VST3.
@@ -59,7 +59,7 @@ Resources/fonts/   Licencias de Barlow y Great Vibes (las fuentes se descargan a
 ```
 
 ## Licencias
-- Código de Peace Monitor © Peace Audio inc.
+- Código de Peace Monitor © Peace Audio Labs
 - [JUCE](https://juce.com) se usa como framework. JUCE 8 es de código abierto (AGPLv3) y también tiene licencias comerciales. Antes de **vender o distribuir** el plugin con código cerrado, revisa qué licencia de JUCE te corresponde en juce.com.
 - Tipografías Barlow y Great Vibes: SIL Open Font License 1.1 (se descargan del repositorio oficial de Google Fonts al compilar).
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

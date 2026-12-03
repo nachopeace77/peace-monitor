@@ -137,6 +137,37 @@ void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float valu
         g.fillPath (tri);
     }
 }
+void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> area, float balanceDb)
+{
+    // "L" and "R" at the ends, like a classic balance meter
+    g.setFont (medium (11.0f, 0.05f));
+    g.setColour (dim);
+    g.drawText ("L", area.removeFromLeft (12.0f), juce::Justification::centredLeft, false);
+    g.drawText ("R", area.removeFromRight (12.0f), juce::Justification::centredRight, false);
+    auto r = area.reduced (2.0f, 1.0f);
+
+    g.setColour (well);
+    g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+
+    constexpr float range = 12.0f;
+    auto xOf = [&] (float db) { return r.getCentreX() - juce::jlimit (-range, range, db) / range * r.getWidth() * 0.5f; };
+    const float x0 = r.getCentreX(), xv = xOf (balanceDb);
+
+    // 3 dB ticks
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    for (float t : { -9.f, -6.f, -3.f, 3.f, 6.f, 9.f })
+        g.fillRect (xOf (t) - 0.5f, r.getY() + 2.0f, 1.0f, r.getHeight() - 4.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.30f));
+    g.fillRect (x0 - 0.5f, r.getY() - 2.0f, 1.0f, r.getHeight() + 4.0f);
+
+    auto fill = juce::Rectangle<float>::leftTopRightBottom (juce::jmin (x0, xv), r.getY() + 2.0f, juce::jmax (x0, xv), r.getBottom() - 2.0f);
+    g.setColour (gold.withAlpha (0.45f));
+    g.fillRoundedRectangle (fill, 2.0f);
+    g.setColour (goldLight);
+    g.fillRect (xv - 1.0f, r.getY() - 1.0f, 2.0f, r.getHeight() + 2.0f);
+}
 } // namespace viewhelpers
 
 //==============================================================================
@@ -372,7 +403,7 @@ void VectorscopeView::paint (juce::Graphics& g)
     auto& rd = hub.readings;
     const float alertThr = param (ParamIDs::corrAlert);
 
-    auto bottom = b.removeFromBottom (isLarge ? 0.0f : 46.0f);
+    auto bottom = b.removeFromBottom (isLarge ? 0.0f : 64.0f);
     const float size = juce::jmin (b.getWidth() - 20.0f, b.getHeight() - 8.0f);
     auto circle = juce::Rectangle<float> (size, size).withCentre (b.getCentre());
     const float R = size * 0.5f;
@@ -439,7 +470,16 @@ void VectorscopeView::paint (juce::Graphics& g)
 
     if (isLarge || bottom.isEmpty()) return;
 
-    // ---- correlation + width
+    // ---- balance (top) + correlation (bottom)
+    const float bal = hub.display.balance;
+    auto row1 = bottom.removeFromTop (14.0f);
+    drawSmallCaps (g, row1, "Balance  " + (rd.rmsDb[0].load() > -99.f ? formatSigned (bal) + " dB" : juce::String ("--")), silver, 11.0f);
+    drawSmallCaps (g, row1, "Width  " + juce::String (juce::roundToInt (hub.display.width)) + " %",
+                   silver, 11.0f, juce::Justification::centredRight);
+    bottom.removeFromTop (4.0f);
+    viewhelpers::drawBalanceBar (g, bottom.removeFromTop (12.0f), hub.balanceSmooth);
+    bottom.removeFromTop (6.0f);
+
     const float corr = hub.display.corr;
     auto row = bottom.removeFromTop (16.0f);
     drawSmallCaps (g, row, "Correlation", dim, 11.0f);
@@ -447,12 +487,6 @@ void VectorscopeView::paint (juce::Graphics& g)
     g.setFont (medium (13.5f));
     g.drawText (formatSigned (corr, 2), row, juce::Justification::centredRight, false);
     viewhelpers::drawCorrelationBar (g, bottom.removeFromTop (12.0f).reduced (2.0f, 1.0f), hub.corrSmooth, rd.minCorrelation.load(), alertThr);
-    bottom.removeFromTop (5.0f);
-    auto row2 = bottom.removeFromTop (14.0f);
-    drawSmallCaps (g, row2, "Width  " + juce::String (juce::roundToInt (hub.display.width)) + " %", silver, 11.0f);
-    const float bal = hub.display.balance;
-    drawSmallCaps (g, row2, "Balance  " + (rd.rmsDb[0].load() > -99.f ? formatSigned (bal) + " dB" : juce::String ("--")),
-                   silver, 11.0f, juce::Justification::centredRight);
 }
 
 //==============================================================================

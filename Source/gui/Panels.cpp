@@ -448,7 +448,7 @@ void FooterBar::paint (juce::Graphics& g)
 
     g.setColour (silver);
     g.setFont (medium (15.0f, 0.1f));
-    g.drawText ("PEACE AUDIO INC.", juce::Rectangle<float> (24.0f, 9.0f, 176.0f, 20.0f), juce::Justification::centredLeft, false);
+    g.drawText ("PEACE AUDIO LABS", juce::Rectangle<float> (24.0f, 9.0f, 176.0f, 20.0f), juce::Justification::centredLeft, false);
     g.setColour (dim);
     g.setFont (regular (11.5f, 0.06f));
     g.drawText ("v" + juce::String (JucePlugin_VersionString),
@@ -562,7 +562,7 @@ void AboutOverlay::paint (juce::Graphics& g)
     b.removeFromTop (8.0f);
     g.setColour (gold);
     g.setFont (medium (13.0f, 0.2f));
-    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO INC.", b.removeFromTop (18.0f), juce::Justification::centred, false);
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS", b.removeFromTop (18.0f), juce::Justification::centred, false);
     g.setColour (faint);
     g.setFont (regular (12.0f));
     g.drawText ("Click anywhere to close", b.removeFromBottom (16.0f), juce::Justification::centred, false);
@@ -843,6 +843,6 @@ void SettingsPage::About::paint (juce::Graphics& g)
                       b.removeFromTop (110.0f).toNearestInt(), juce::Justification::topLeft, 8);
     g.setColour (gold);
     g.setFont (medium (13.0f, 0.2f));
-    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO INC.  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DESIGNED BY NACHO PEACE",
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DESIGNED BY NACHO PEACE",
                 b.removeFromBottom (20.0f), juce::Justification::centredLeft, false);
 }

@@ -46,6 +46,7 @@ void AnalysisHub::clearAll()
     dynamic[0] = dynamic[1] = 0.f;
     corrSmooth = widthSmooth = 0.f;
     for (auto& v : bandSmooth) v = 0.f;
+    balanceSmooth = 0.f;
     display = {};
     displayTimer = 1.0;
     for (auto& v : momentaryHistory) v = -150.f;
@@ -83,6 +84,11 @@ void AnalysisHub::updateDisplay (double dt)
     widthSmooth += a * (readings.width.load() - widthSmooth);
     for (int b = 0; b < 4; ++b)
         bandSmooth[b] += a * (readings.bandCorrelation[(size_t) b].load() - bandSmooth[b]);
+    {
+        const float l = readings.rmsDb[0].load(), r = readings.rmsDb[1].load();
+        if (l > -99.f || r > -99.f)
+            balanceSmooth += a * (juce::jlimit (-24.f, 24.f, juce::jmax (l, -99.f) - juce::jmax (r, -99.f)) - balanceSmooth);
+    }
 
     // Numbers: refreshed 10, 4 or 2 times per second.
     static constexpr double intervals[] = { 0.1, 0.25, 0.5 };

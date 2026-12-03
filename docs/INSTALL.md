@@ -20,7 +20,7 @@
 ## Encontrarlo en tu DAW
 | DAW | Dónde aparece |
 |---|---|
-| **Fender Studio Pro / Studio One** | Browser → Effects → *Peace Audio inc.* → Peace Monitor (categoría *Analyzer*). Si no aparece: Options → Locations → VST Plug-Ins → Reset Blocklist y reinicia. |
-| **FL Studio** | Options → Manage plugins → *Find more plugins*. Luego Mixer → slot del Master → *Peace Audio inc. / Peace Monitor*. |
+| **Fender Studio Pro / Studio One** | Browser → Effects → *Peace Audio Labs* → Peace Monitor (categoría *Analyzer*). Si no aparece: Options → Locations → VST Plug-Ins → Reset Blocklist y reinicia. |
+| **FL Studio** | Options → Manage plugins → *Find more plugins*. Luego Mixer → slot del Master → *Peace Audio Labs / Peace Monitor*. |
 
 Colócalo como **último plugin** del bus master (después del limitador) para medir lo que realmente vas a exportar.

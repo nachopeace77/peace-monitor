@@ -127,4 +127,6 @@ namespace viewhelpers
     float tonalTargetAt (int genre, float f, float* toleranceOut = nullptr);
     juce::String bandName (int b);
     void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold);
+    /** L/R balance bar, +/-12 dB (positive = left louder, drawn towards L). */
+    void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb);
 }

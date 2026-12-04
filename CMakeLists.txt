@@ -144,6 +144,23 @@ target_link_libraries(PeaceMonitor
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
 
+# ---------------------------------------------------------------- macOS installer (.pkg)
+# On macOS the build also produces dist/PeaceMonitor-<version>-macOS-Installer.pkg, which copies
+# the VST3 and the AU to /Library/Audio/Plug-Ins and removes the quarantine flag automatically.
+if(APPLE AND TARGET PeaceMonitor_AU AND TARGET PeaceMonitor_VST3)
+    option(PEACE_BUILD_INSTALLER "Build the macOS .pkg installer" ON)
+    if(PEACE_BUILD_INSTALLER)
+        add_custom_target(PeaceMonitorInstaller ALL
+            COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/build_installer.sh"
+                    "${CMAKE_CURRENT_BINARY_DIR}/PeaceMonitor_artefacts/$<CONFIG>"
+                    "${PROJECT_VERSION}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/dist"
+            COMMENT "Building the macOS installer"
+            VERBATIM)
+        add_dependencies(PeaceMonitorInstaller PeaceMonitor_VST3 PeaceMonitor_AU)
+    endif()
+endif()
+
 # ---------------------------------------------------------------- DSP tests (no JUCE needed)
 if(PEACE_BUILD_TESTS)
     add_executable(PeaceMonitorDspTests Tests/DspTests.cpp)

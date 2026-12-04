@@ -161,9 +161,7 @@ if(PEACE_BUILD_INSTALLER AND APPLE AND TARGET PeaceMonitor_AU AND TARGET PeaceMo
 endif()
 
 if(PEACE_BUILD_INSTALLER AND WIN32 AND TARGET PeaceMonitor_VST3)
-    find_program(PEACE_ISCC ISCC PATHS
-        "C:/Program Files (x86)/Inno Setup 6" "C:/Program Files/Inno Setup 6"
-        "C:/Program Files/Inno Setup 7" "C:/Program Files (x86)/Inno Setup 7")
+    # Always use the pinned Inno Setup 7 compiler (dark wizard style needs 6.6 or later)
     if(NOT PEACE_ISCC)
         # Portable Inno Setup compiler from NuGet (no installation needed)
         set(_inno_pkg "${CMAKE_CURRENT_BINARY_DIR}/innosetup.nupkg")

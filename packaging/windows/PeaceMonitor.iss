@@ -30,7 +30,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 MinVersion=10.0
-WizardStyle=modern
+; Dark graphite wizard (Inno Setup 6.6+ / 7): near-black background, gold artwork
+WizardStyle=modern dark
+WizardBackColor=#111113
 Compression=lzma2
 SolidCompression=yes
 OutputBaseFilename=PeaceMonitor-{#AppVersion}-Windows-Installer

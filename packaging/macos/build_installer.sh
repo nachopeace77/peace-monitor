@@ -32,15 +32,27 @@ chmod +x "$WORK/scripts-vst3/postinstall" "$WORK/scripts-au/postinstall"
 cp "$HERE/resources/"*.html "$WORK/resources/"
 cp "$HERE/distribution.xml" "$WORK/distribution.xml"
 
-# Official logo as the installer background (optional)
-LOGO=""
-for c in "$ROOT/Resources/logo.png" "$ROOT/Resources/Logo_Oficial.png" "$ROOT/Resources/Logo Oficial.png"; do
-    if [ -z "$LOGO" ] && [ -f "$c" ]; then LOGO="$c"; fi
-done
-if [ -n "$LOGO" ]; then
-    sips -Z 150 "$LOGO" --out "$WORK/resources/background.png" >/dev/null
+# Installer artwork (graphite + gold). Uses packaging/artwork when present,
+# otherwise falls back to the official logo, otherwise no background.
+ARTWORK="$ROOT/packaging/artwork"
+if [ -f "$ARTWORK/mac_background.png" ]; then
+    cp "$ARTWORK/mac_background.png" "$WORK/resources/background.png"
 else
-    sed -i '' '/<background/d' "$WORK/distribution.xml"
+    LOGO=""
+    for c in "$ROOT/Resources/logo.png" "$ROOT/Resources/Logo_Oficial.png" "$ROOT/Resources/Logo Oficial.png"; do
+        if [ -z "$LOGO" ] && [ -f "$c" ]; then LOGO="$c"; fi
+    done
+    if [ -n "$LOGO" ]; then
+        sips -Z 150 "$LOGO" --out "$WORK/resources/background.png" >/dev/null
+    else
+        sed -i '' '/<background/d' "$WORK/distribution.xml"
+    fi
+fi
+# Plugin screenshot shown on the welcome page
+if [ -f "$ARTWORK/mac_plugin.png" ]; then
+    cp "$ARTWORK/mac_plugin.png" "$WORK/resources/mac_plugin.png"
+else
+    sed -i '' '/class="shot"/d' "$WORK/resources/welcome.html"
 fi
 
 # Bundles must always go to the standard plug-in folders (never "relocated")

@@ -3,25 +3,30 @@
 <head>
 <meta charset="utf-8">
 <style>
-  body { font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 13px; line-height: 1.5; }
-  h1 { font-size: 18px; font-weight: 600; letter-spacing: 0.08em; margin-bottom: 2px; }
-  .sub { color: #b08d48; font-size: 11px; letter-spacing: 0.16em; margin-top: 0; }
-  ul { padding-left: 18px; }
-  .note { color: #888; font-size: 11px; }
+  html, body { background: #111113; margin: 0; }
+  body { font-family: -apple-system, "Helvetica Neue", sans-serif; font-size: 13px; line-height: 1.5;
+         color: #e6e6e9; padding: 18px 22px; }
+  h1 { font-size: 20px; font-weight: 300; letter-spacing: 0.16em; color: #f0f0f2; margin: 0 0 2px 0; }
+  .sub { color: #caa560; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; margin: 0 0 14px 0; }
+  .shot { width: 100%; border: 1px solid #3b3b41; border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,0.6); }
+  ul { padding-left: 18px; margin: 10px 0; }
+  li { margin: 2px 0; }
+  b { color: #e9cd8f; font-weight: 600; }
+  .note { color: #8a8e96; font-size: 11px; }
+  .rule { height: 1px; background: linear-gradient(to right, #caa560 0, #caa560 40px, #2a2a2e 40px); margin: 12px 0; }
 </style>
 </head>
 <body>
   <h1>PEACE MONITOR</h1>
   <p class="sub">PROFESSIONAL MASTERING ANALYZER &middot; PEACE AUDIO LABS</p>
-
+  <img class="shot" src="mac_plugin.png" alt="Peace Monitor">
+  <div class="rule"></div>
   <p>Este asistente instalar&aacute; Peace Monitor en tu Mac (Apple Silicon e Intel):</p>
   <ul>
     <li><b>VST3</b> &rarr; /Library/Audio/Plug-Ins/VST3</li>
     <li><b>Audio Unit (AU)</b> &rarr; /Library/Audio/Plug-Ins/Components</li>
   </ul>
-  <p>El instalador deja los plugins listos para usar: no hace falta ning&uacute;n comando de Terminal.
-     Si ya ten&iacute;as una versi&oacute;n anterior, se reemplaza autom&aacute;ticamente.</p>
-  <p>This installer copies the VST3 and AU plug-ins to the standard macOS folders and makes them ready to use.</p>
-  <p class="note">Cierra tu DAW antes de continuar. &middot; Please quit your DAW before continuing.</p>
+  <p>Los plugins quedan listos para usar, sin comandos de Terminal. Si ya ten&iacute;as una versi&oacute;n anterior, se reemplaza autom&aacute;ticamente.</p>
+  <p class="note">Cierra tu DAW antes de continuar. &middot; This installer copies the VST3 and AU plug-ins and makes them ready to use. Please quit your DAW before continuing.</p>
 </body>
 </html>

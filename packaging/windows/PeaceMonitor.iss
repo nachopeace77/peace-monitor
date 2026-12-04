@@ -9,6 +9,7 @@
 #ifndef SrcDir
   #define SrcDir "..\..\build\PeaceMonitor_artefacts\Release\VST3"
 #endif
+#define Art AddBackslash(SourcePath) + "..\artwork\"
 
 [Setup]
 AppId={{D4625915-E234-5F18-A2D3-0871F6BC4C2E}
@@ -39,6 +40,18 @@ LanguageDetectionMethod=uilanguage
 ; Ask to close the DAW if it is using the plug-in
 CloseApplications=yes
 RestartApplications=no
+; Graphite + gold artwork (packaging/artwork), used when present
+#if FileExists(Art + "win_wizard_164.bmp")
+WizardImageFile={#Art}win_wizard_164.bmp,{#Art}win_wizard_246.bmp,{#Art}win_wizard_328.bmp
+WizardImageStretch=no
+#endif
+#if FileExists(Art + "win_small_55.bmp")
+WizardSmallImageFile={#Art}win_small_55.bmp,{#Art}win_small_83.bmp,{#Art}win_small_110.bmp
+#endif
+#if FileExists(Art + "PeaceMonitor.ico")
+SetupIconFile={#Art}PeaceMonitor.ico
+UninstallDisplayIcon={app}\unins000.exe
+#endif
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"

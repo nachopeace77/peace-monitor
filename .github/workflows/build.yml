@@ -81,7 +81,6 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p dist stage
-          cp docs/INSTALL.md dist/
           cp -R "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3" stage/
           cp -R "build/PeaceMonitor_artefacts/Release/AU/Peace Monitor.component" stage/
           cd stage && ditto -c -k --sequesterRsrc . "../dist/PeaceMonitor-VST3-AU-macOS.zip"
@@ -91,7 +90,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item docs/INSTALL.md dist/
           Compress-Archive -Path "build/PeaceMonitor_artefacts/Release/VST3/Peace Monitor.vst3" -DestinationPath "dist/PeaceMonitor-VST3-Windows.zip"
 
       - name: Upload build
@@ -115,4 +113,3 @@ jobs:
           files: |
             artifacts/PeaceMonitor-VST3-Windows.zip
             artifacts/PeaceMonitor-VST3-AU-macOS.zip
-            artifacts/INSTALL.md

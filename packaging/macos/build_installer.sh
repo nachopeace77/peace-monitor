@@ -48,7 +48,8 @@ for k in vst3 au; do
     pkgbuild --analyze --root "$WORK/root-$k" "$WORK/comp-$k.plist"
     i=0
     while /usr/libexec/PlistBuddy -c "Print :$i" "$WORK/comp-$k.plist" >/dev/null 2>&1; do
-        /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" "$WORK/comp-$k.plist"
+        /usr/libexec/PlistBuddy -c "Delete :$i:BundleIsRelocatable" "$WORK/comp-$k.plist" >/dev/null 2>&1 || true
+        /usr/libexec/PlistBuddy -c "Add :$i:BundleIsRelocatable bool false" "$WORK/comp-$k.plist"
         i=$((i+1))
     done
 done

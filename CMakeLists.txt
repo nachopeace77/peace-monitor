@@ -144,20 +144,58 @@ target_link_libraries(PeaceMonitor
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
 
-# ---------------------------------------------------------------- macOS installer (.pkg)
-# On macOS the build also produces dist/PeaceMonitor-<version>-macOS-Installer.pkg, which copies
-# the VST3 and the AU to /Library/Audio/Plug-Ins and removes the quarantine flag automatically.
-if(APPLE AND TARGET PeaceMonitor_AU AND TARGET PeaceMonitor_VST3)
-    option(PEACE_BUILD_INSTALLER "Build the macOS .pkg installer" ON)
-    if(PEACE_BUILD_INSTALLER)
+# ---------------------------------------------------------------- Installers
+# macOS: dist/PeaceMonitor-<version>-macOS-Installer.pkg (VST3 + AU, removes the quarantine flag)
+# Windows: dist/PeaceMonitor-<version>-Windows-Installer.exe (VST3 + uninstaller, Inno Setup)
+option(PEACE_BUILD_INSTALLER "Build the installer for the current platform" ON)
+
+if(PEACE_BUILD_INSTALLER AND APPLE AND TARGET PeaceMonitor_AU AND TARGET PeaceMonitor_VST3)
+    add_custom_target(PeaceMonitorInstaller ALL
+        COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/build_installer.sh"
+                "${CMAKE_CURRENT_BINARY_DIR}/PeaceMonitor_artefacts/$<CONFIG>"
+                "${PROJECT_VERSION}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/dist"
+        COMMENT "Building the macOS installer"
+        VERBATIM)
+    add_dependencies(PeaceMonitorInstaller PeaceMonitor_VST3 PeaceMonitor_AU)
+endif()
+
+if(PEACE_BUILD_INSTALLER AND WIN32 AND TARGET PeaceMonitor_VST3)
+    find_program(PEACE_ISCC ISCC PATHS
+        "C:/Program Files (x86)/Inno Setup 6" "C:/Program Files/Inno Setup 6"
+        "C:/Program Files/Inno Setup 7" "C:/Program Files (x86)/Inno Setup 7")
+    if(NOT PEACE_ISCC)
+        # Portable Inno Setup compiler from NuGet (no installation needed)
+        set(_inno_pkg "${CMAKE_CURRENT_BINARY_DIR}/innosetup.nupkg")
+        set(_inno_dir "${CMAKE_CURRENT_BINARY_DIR}/innosetup")
+        if(NOT EXISTS "${_inno_dir}")
+            message(STATUS "Downloading the Inno Setup compiler")
+            file(DOWNLOAD "https://www.nuget.org/api/v2/package/Tools.InnoSetup/7.1.0" "${_inno_pkg}"
+                 TLS_VERIFY ON STATUS _inno_status)
+            list(GET _inno_status 0 _inno_code)
+            if(_inno_code EQUAL 0)
+                file(ARCHIVE_EXTRACT INPUT "${_inno_pkg}" DESTINATION "${_inno_dir}")
+            endif()
+        endif()
+        file(GLOB_RECURSE _iscc_found "${_inno_dir}/ISCC.exe")
+        if(_iscc_found)
+            list(GET _iscc_found 0 _iscc_first)
+            set(PEACE_ISCC "${_iscc_first}" CACHE FILEPATH "Inno Setup compiler" FORCE)
+        endif()
+    endif()
+    if(PEACE_ISCC)
+        message(STATUS "Windows installer will be built with ${PEACE_ISCC}")
         add_custom_target(PeaceMonitorInstaller ALL
-            COMMAND /bin/bash "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/build_installer.sh"
-                    "${CMAKE_CURRENT_BINARY_DIR}/PeaceMonitor_artefacts/$<CONFIG>"
-                    "${PROJECT_VERSION}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/dist"
-            COMMENT "Building the macOS installer"
+            COMMAND "${PEACE_ISCC}" /Q
+                    "/DAppVersion=${PROJECT_VERSION}"
+                    "/DSrcDir=${CMAKE_CURRENT_BINARY_DIR}/PeaceMonitor_artefacts/$<CONFIG>/VST3"
+                    "/O${CMAKE_CURRENT_SOURCE_DIR}/dist"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/PeaceMonitor.iss"
+            COMMENT "Building the Windows installer"
             VERBATIM)
-        add_dependencies(PeaceMonitorInstaller PeaceMonitor_VST3 PeaceMonitor_AU)
+        add_dependencies(PeaceMonitorInstaller PeaceMonitor_VST3)
+    else()
+        message(WARNING "Inno Setup not found: the Windows installer will not be built")
     endif()
 endif()
 

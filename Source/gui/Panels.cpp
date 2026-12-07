@@ -427,6 +427,25 @@ void FooterBar::resized()
     infoButton.setBounds (1228, 12, 30, 30);
 }
 
+void FooterBar::setUpdate (const juce::String& version, const juce::String& url)
+{
+    updateVersion = version;
+    updateUrl = url;
+    repaint();
+}
+
+void FooterBar::mouseUp (const juce::MouseEvent& e)
+{
+    if (updateUrl.isNotEmpty() && updateArea.contains (e.position))
+        juce::URL (updateUrl).launchInDefaultBrowser();
+}
+
+void FooterBar::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (updateArea.contains (e.position) ? juce::MouseCursor::PointingHandCursor
+                                                     : juce::MouseCursor::NormalCursor);
+}
+
 void FooterBar::InfoButton::paintButton (juce::Graphics& g, bool over, bool)
 {
     auto r = getLocalBounds().toFloat().reduced (3.0f);
@@ -512,7 +531,24 @@ void FooterBar::paint (juce::Graphics& g)
         alerts.add ("DIGITAL CLIP");
 
     auto centre = juce::Rectangle<float> (380.0f, 0.0f, 540.0f, r.getHeight());
-    if (alerts.isEmpty())
+    updateArea = {};
+    if (alerts.isEmpty() && updateVersion.isNotEmpty())
+    {
+        // New version notice (gold pill, click to download the installer)
+        const juce::String s = "NEW VERSION " + updateVersion + " AVAILABLE  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DOWNLOAD";
+        const auto f = medium (12.5f, 0.12f);
+        const float tw = theme::textWidth (f, s);
+        updateArea = juce::Rectangle<float> (tw + 44.0f, 28.0f).withCentre (centre.getCentre());
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2b2519), 0, updateArea.getY(), juce::Colour (0xff15130f), 0, updateArea.getBottom(), false));
+        g.fillRoundedRectangle (updateArea, 14.0f);
+        g.setColour (gold.withAlpha (0.9f));
+        g.drawRoundedRectangle (updateArea.reduced (0.5f), 14.0f, 1.0f);
+        g.setColour (goldLight);
+        g.fillEllipse (updateArea.getX() + 14.0f, updateArea.getCentreY() - 3.5f, 7.0f, 7.0f);
+        g.setFont (f);
+        g.drawText (s, updateArea.withTrimmedLeft (28.0f).withTrimmedRight (14.0f), juce::Justification::centred, false);
+    }
+    else if (alerts.isEmpty())
     {
         g.setColour (dim);
         g.setFont (regular (12.5f, 0.28f));
@@ -805,6 +841,9 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &crossovers, &loudness, &spectrum, &stereo, &about })
         addAndMakeVisible (c);
+
+    about.autoCheck.onClick = [this] { if (onAutoCheckChanged) onAutoCheckChanged (about.autoCheck.getToggleState()); };
+    about.checkNow.onClick  = [this] { if (onCheckNow) onCheckNow(); };
 }
 
 void SettingsPage::resized()
@@ -814,6 +853,30 @@ void SettingsPage::resized()
     spectrum.setBounds (854, 0, 410, 300);
     stereo.setBounds (16, 308, 410, 272);
     about.setBounds (435, 308, 829, 272);
+}
+
+SettingsPage::About::About()
+{
+    setOpaque (true);
+    addAndMakeVisible (autoCheck);
+    addAndMakeVisible (checkNow);
+}
+
+void SettingsPage::About::resized()
+{
+    auto b = getLocalBounds().reduced (28, 22);
+    auto row = b.removeFromBottom (28);
+    row.removeFromBottom (0);
+    checkNow.setBounds (row.removeFromRight (120));
+    row.removeFromRight (12);
+    autoCheck.setBounds (row.removeFromRight (210));
+}
+
+void SettingsPage::setUpdateState (bool autoCheckOn, const juce::String& status)
+{
+    about.autoCheck.setToggleState (autoCheckOn, juce::dontSendNotification);
+    about.updateStatus = status;
+    about.repaint();
 }
 
 void SettingsPage::About::paint (juce::Graphics& g)
@@ -841,6 +904,11 @@ void SettingsPage::About::paint (juce::Graphics& g)
                       "RMS: 300 ms window in dBFS, AES17 calibration (a sine reads its peak value) + Dynamic (peak - RMS).\n"
                       "Stereo: correlation, 4-band correlation, width, mid/side and vectorscope.",
                       b.removeFromTop (110.0f).toNearestInt(), juce::Justification::topLeft, 8);
+    auto controls = b.removeFromBottom (28.0f);   // update toggle + Check Now live here
+    g.setColour (silver);
+    g.setFont (regular (12.5f));
+    g.drawText (updateStatus, controls.withTrimmedRight (350.0f), juce::Justification::centredLeft, true);
+    b.removeFromBottom (6.0f);
     g.setColour (gold);
     g.setFont (medium (13.0f, 0.2f));
     g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DESIGNED BY NACHO PEACE",

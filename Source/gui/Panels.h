@@ -88,10 +88,17 @@ public:
     FooterBar (AnalysisHub&);
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     std::function<void()> onInfo;
+
+    /** Shows the "new version available" notice (empty version hides it). */
+    void setUpdate (const juce::String& version, const juce::String& url);
 
 private:
     AnalysisHub& hub;
+    juce::String updateVersion, updateUrl;
+    juce::Rectangle<float> updateArea;
     double phaseAlertSince = -1.0, phaseAlertUntil = -1.0;
     juce::String lastPhaseAlert;
     juce::ToggleButton monoButton { "Mono" }, holdButton { "Peak Hold" };
@@ -205,7 +212,17 @@ private:
 
     struct About final : public juce::Component
     {
-        About() { setOpaque (true); }
+        About();
         void paint (juce::Graphics&) override;
+        void resized() override;
+        juce::ToggleButton autoCheck { "Check for updates" };
+        juce::TextButton checkNow { "Check Now" };
+        juce::String updateStatus;
     } about;
+
+public:
+    /** Update controls in the About panel (wired by the editor). */
+    std::function<void (bool)> onAutoCheckChanged;
+    std::function<void()> onCheckNow;
+    void setUpdateState (bool autoCheckOn, const juce::String& status);
 };

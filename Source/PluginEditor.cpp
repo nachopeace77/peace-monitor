@@ -37,6 +37,77 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
 
     lastTickMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
+
+   #if ! PEACE_SNAPSHOT
+    // ---- Update notice
+    userSettings = std::make_unique<juce::PropertiesFile> (updates::settingsOptions());
+    settingsPage.onAutoCheckChanged = [this] (bool on)
+    {
+        userSettings->setValue ("checkUpdates", on);
+        userSettings->saveIfNeeded();
+        if (on) startUpdateCheck (true);
+        else settingsPage.setUpdateState (false, "Automatic update check is off.");
+    };
+    settingsPage.onCheckNow = [this] { startUpdateCheck (true); };
+    startUpdateCheck (false);
+   #endif
+}
+
+void PeaceMonitorEditor::startUpdateCheck (bool userRequested)
+{
+    if (userSettings == nullptr) return;
+    const bool autoOn = userSettings->getBoolValue ("checkUpdates", true);
+
+    if (! userRequested)
+    {
+        if (! autoOn)
+        {
+            settingsPage.setUpdateState (false, "Automatic update check is off.");
+            return;
+        }
+        // At most one online check every 12 hours; otherwise use the last answer.
+        const auto last = userSettings->getValue ("lastCheckMs").getLargeIntValue();
+        const auto now = juce::Time::currentTimeMillis();
+        const auto cached = userSettings->getValue ("latestVersion");
+        if (cached.isNotEmpty() && now - last < (juce::int64) 12 * 3600 * 1000)
+        {
+            updates::Info info;
+            info.ok = true;
+            info.latest = cached;
+            info.url = userSettings->getValue ("latestUrl", updates::releasesPage);
+            info.newer = updates::compareVersions (cached, JucePlugin_VersionString) > 0;
+            applyUpdateInfo (info, true);
+            return;
+        }
+    }
+
+    settingsPage.setUpdateState (autoOn, "Checking for updates...");
+    juce::Component::SafePointer<PeaceMonitorEditor> safe (this);
+    updateChecker.check ([safe] (updates::Info info)
+    {
+        if (safe != nullptr)
+            safe->applyUpdateInfo (info, false);
+    });
+}
+
+void PeaceMonitorEditor::applyUpdateInfo (const updates::Info& info, bool fromCache)
+{
+    const bool autoOn = userSettings != nullptr && userSettings->getBoolValue ("checkUpdates", true);
+    if (info.ok && ! fromCache && userSettings != nullptr)
+    {
+        userSettings->setValue ("latestVersion", info.latest);
+        userSettings->setValue ("latestUrl", info.url);
+        userSettings->setValue ("lastCheckMs", juce::String (juce::Time::currentTimeMillis()));
+        userSettings->saveIfNeeded();
+    }
+
+    juce::String status;
+    if (! info.ok)          status = "Could not check for updates (offline?).";
+    else if (info.newer)    status = "New version " + info.latest + " available.";
+    else                    status = juce::String ("Up to date (version ") + JucePlugin_VersionString + ").";
+
+    settingsPage.setUpdateState (autoOn, status);
+    footer.setUpdate (info.ok && info.newer ? info.latest : juce::String(), info.url);
 }
 
 PeaceMonitorEditor::~PeaceMonitorEditor()

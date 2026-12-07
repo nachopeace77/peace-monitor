@@ -113,3 +113,5 @@ jobs:
           files: |
             artifacts/PeaceMonitor-VST3-Windows.zip
             artifacts/PeaceMonitor-VST3-AU-macOS.zip
+            artifacts/*-Windows-Installer.exe
+            artifacts/*-macOS-Installer.pkg

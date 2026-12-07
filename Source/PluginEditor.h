@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "gui/PeaceLookAndFeel.h"
 #include "gui/Panels.h"
+#include "gui/UpdateChecker.h"
 
 class PeaceMonitorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -21,6 +22,8 @@ public:
 
 private:
     void timerCallback() override;
+    void startUpdateCheck (bool userRequested);
+    void applyUpdateInfo (const updates::Info& info, bool fromCache);
 
     /** Fixed 1280x720 design surface, scaled to the window size. */
     struct Canvas final : public juce::Component
@@ -48,6 +51,9 @@ private:
     juce::TooltipWindow tooltips { this, 700 };
     juce::ComponentBoundsConstrainer constrainer;
     double lastTickMs = 0.0;
+
+    std::unique_ptr<juce::PropertiesFile> userSettings;
+    updates::Checker updateChecker;   // last member: its thread stops first when the editor closes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PeaceMonitorEditor)
 };

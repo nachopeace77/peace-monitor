@@ -17,6 +17,10 @@ public:
 
     void showPage (int index);
 
+    /** Shows the guided tour from the given step. */
+    void startTutorial (int firstStep = 0);
+    int getTutorialSteps() const noexcept { return tutorial.getNumSteps(); }
+
     /** Runs the analysis update once (used by the screenshot tool). */
     void tick (double dtSeconds);
 
@@ -24,6 +28,7 @@ private:
     void timerCallback() override;
     void startUpdateCheck (bool userRequested);
     void applyUpdateInfo (const updates::Info& info, bool fromCache);
+    void refreshLanguage();
 
     /** Fixed 1280x720 design surface, scaled to the window size. */
     struct Canvas final : public juce::Component
@@ -45,12 +50,14 @@ private:
     StereoPage stereoPage;
     SettingsPage settingsPage;
     AboutOverlay about;
+    TutorialOverlay tutorial;
     std::array<Page*, 5> pages;
     int currentPage = 0;
 
     juce::TooltipWindow tooltips { this, 700 };
     juce::ComponentBoundsConstrainer constrainer;
     double lastTickMs = 0.0;
+    int seenLanguageChange = -1;
 
     std::unique_ptr<juce::PropertiesFile> userSettings;
     updates::Checker updateChecker;   // last member: its thread stops first when the editor closes

@@ -42,19 +42,20 @@ protected:
 class MonitorControlPanel final : public juce::Component
 {
 public:
-    explicit MonitorControlPanel (PeaceMonitorProcessor&);
+    explicit MonitorControlPanel (AnalysisHub&);
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh();
 
 private:
+    AnalysisHub& hub;
     PeaceMonitorProcessor& proc;
     juce::ComboBox platformBox;
-    juce::Slider lufsSlider, tpSlider;
+    juce::Slider lufsSlider, tpSlider, rmsSlider;
     ResetButton resetButton;
     std::unique_ptr<ComboAttachment> platformAtt;
-    std::unique_ptr<SliderAttachment> lufsAtt, tpAtt;
-    juce::Rectangle<int> lufsRow, tpRow;
+    std::unique_ptr<SliderAttachment> lufsAtt, tpAtt, rmsAtt;
+    juce::Rectangle<int> targetLabel, lufsLabel, tpLabel, rmsLabel, lufsRow, tpRow, rmsRow;
     bool lastCustom = false;
 };
 
@@ -120,6 +121,71 @@ public:
 };
 
 //==============================================================================
+/** A main-page panel whose content the user chooses from its title (Tonal Balance, Monitor
+    Control, Loudness History, Punch & Dynamics or Peaks & Clips). Saved with the project. */
+class SwitchableSlot final : public juce::Component
+{
+public:
+    enum View { tonalView = 0, controlView, historyView, punchView, peaksView, numViews };
+    static const char* viewTitle (int v);
+
+    SwitchableSlot (AnalysisHub&, std::atomic<int>& choice);
+    void resized() override;
+    void animate();
+    void setView (int v);
+    int getView() const noexcept { return current; }
+
+private:
+    struct TitleButton final : public juce::Button
+    {
+        explicit TitleButton (SwitchableSlot& s) : juce::Button ("Choose panel"), owner (s)
+        {
+            setTooltip ("Click to choose what this panel shows");
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        SwitchableSlot& owner;
+    };
+    void showMenu();
+
+    std::atomic<int>& choice;
+    TonalBalanceView tonal;
+    MonitorControlPanel control;
+    InsightPanel insight;
+    TitleButton titleButton { *this };
+    int current = -1;
+};
+
+//==============================================================================
+/** First-run guided tour: dims the plugin, highlights one area at a time and explains it. */
+class TutorialOverlay final : public juce::Component
+{
+public:
+    TutorialOverlay();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override {}
+    bool keyPressed (const juce::KeyPress&) override;
+
+    void start (int firstStep = 0);
+    int getNumSteps() const noexcept;
+
+    /** Parts of the plugin the tour highlights; the editor gives their current position. */
+    enum Target { none = 0, tabs, lufsMeters, rmsMeter, truePeakMeter, scope, bands, spectrum,
+                  slotA, slotB, bothSlots, footerControls, settingsTab };
+    std::function<juce::Rectangle<float> (int)> areaFor;
+    std::function<void()> onFinished;   // called when the tour ends (finished or skipped)
+
+private:
+    void goTo (int step);
+    void finish();
+    juce::Rectangle<float> cardBounds() const;
+    juce::Rectangle<float> areaOf (int target) const;
+    int step = 0;
+    juce::TextButton back { "Back" }, next { "Next" }, skip { "Skip tour" };
+};
+
+//==============================================================================
 class Page : public juce::Component
 {
 public:
@@ -132,14 +198,15 @@ public:
     explicit MainPage (AnalysisHub&);
     void resized() override;
     void animate() override;
+    /** Position of a part of the page for the tutorial (TutorialOverlay::Target). */
+    juce::Rectangle<int> tourArea (int target) const;
 
 private:
     LevelMeterPanel integrated, shortTerm, momentary, rms, truePeak;
     VectorscopeView scope;
     BandCorrelationView bands;
     SpectrumView spectrum;
-    TonalBalanceView tonal;
-    MonitorControlPanel control;
+    SwitchableSlot slotA, slotB;
 };
 
 class SpectrumPage final : public Page
@@ -217,12 +284,18 @@ private:
         void resized() override;
         juce::ToggleButton autoCheck { "Check for updates" };
         juce::TextButton checkNow { "Check Now" };
-        juce::String updateStatus;
+        juce::TextButton tutorial { "View Tutorial" };
+        juce::ComboBox language;
+        juce::String statusKey, statusArg;   // English key (translated when drawn) + version number
     } about;
 
 public:
     /** Update controls in the About panel (wired by the editor). */
     std::function<void (bool)> onAutoCheckChanged;
     std::function<void()> onCheckNow;
-    void setUpdateState (bool autoCheckOn, const juce::String& status);
+    std::function<void (int)> onLanguageChanged;   // 0 = English, 1 = Spanish
+    std::function<void()> onShowTutorial;
+    /** status: an English key ("Up to date", "New version", ...); arg: version number where needed. */
+    void setUpdateState (bool autoCheckOn, const juce::String& status, const juce::String& arg = {});
+    void setLanguage (int language);
 };

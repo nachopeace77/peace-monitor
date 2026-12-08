@@ -19,6 +19,7 @@ PeaceMonitorProcessor::PeaceMonitorProcessor()
     platformParam   = apvts.getRawParameterValue (ParamIDs::platform);
     customLufsParam = apvts.getRawParameterValue (ParamIDs::customLufs);
     customTpParam   = apvts.getRawParameterValue (ParamIDs::customTp);
+    rmsTargetParam  = apvts.getRawParameterValue (ParamIDs::rmsTarget);
     corrModeParam   = apvts.getRawParameterValue (ParamIDs::corrMode);
 }
 
@@ -78,6 +79,9 @@ APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
                                                         StringArray { "Fast (10 / s)", "Normal (4 / s)", "Slow (2 / s)" }, 1));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::corrMode, 1 }, "Correlation Mode",
                                                         StringArray { "Classic (analog / bx style)", "Energy (Pearson)" }, 0));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { ParamIDs::rmsTarget, 1 }, "RMS Target",
+                                                       NormalisableRange<float> (-30.f, 0.f, 0.1f), -10.f,
+                                                       AudioParameterFloatAttributes().withLabel ("dB RMS")));
     return layout;
 }
 
@@ -209,6 +213,8 @@ void PeaceMonitorProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("editorWidth", editorWidth.load(), nullptr);
     state.setProperty ("editorHeight", editorHeight.load(), nullptr);
     state.setProperty ("page", lastPage.load(), nullptr);
+    state.setProperty ("slotA", slotA.load(), nullptr);
+    state.setProperty ("slotB", slotB.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -222,6 +228,8 @@ void PeaceMonitorProcessor::setStateInformation (const void* data, int sizeInByt
             editorWidth = (int) state.getProperty ("editorWidth", 1280);
             editorHeight = (int) state.getProperty ("editorHeight", 720);
             lastPage = (int) state.getProperty ("page", 0);
+            slotA = (int) state.getProperty ("slotA", 0);
+            slotB = (int) state.getProperty ("slotB", 1);
             apvts.replaceState (state);
         }
 }

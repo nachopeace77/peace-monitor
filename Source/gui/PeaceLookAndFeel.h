@@ -72,7 +72,7 @@ public:
         if (isSeparator || hasSubMenu || icon != nullptr || colour != nullptr || shortcut.isNotEmpty())
         {
             LookAndFeel_V4::drawPopupMenuItem (g, area, isSeparator, isActive, isHighlighted, isTicked, hasSubMenu,
-                                               text, shortcut, icon, colour);
+                                               tr (text), shortcut, icon, colour);
             return;
         }
         auto r = area.toFloat();
@@ -88,7 +88,29 @@ public:
         }
         g.setColour (isTicked ? theme::text : (isHighlighted ? theme::text : theme::silver));
         g.setFont (getPopupMenuFont());
-        g.drawText (text, r.withTrimmedLeft (16.0f), juce::Justification::centredLeft, true);
+        g.drawText (tr (text), r.withTrimmedLeft (16.0f), juce::Justification::centredLeft, true);
+    }
+
+    void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight, int& w, int& h) override
+    {
+        LookAndFeel_V4::getIdealPopupMenuItemSize (tr (text), isSeparator, standardHeight, w, h);
+    }
+
+    /** Combo boxes show their (English) item text translated. */
+    void drawLabel (juce::Graphics& g, juce::Label& label) override
+    {
+        if (dynamic_cast<juce::ComboBox*> (label.getParentComponent()) == nullptr || label.isBeingEdited())
+        {
+            LookAndFeel_V4::drawLabel (g, label);
+            return;
+        }
+        g.fillAll (label.findColour (juce::Label::backgroundColourId));
+        g.setColour (label.findColour (juce::Label::textColourId).withMultipliedAlpha (label.isEnabled() ? 1.0f : 0.5f));
+        g.setFont (getLabelFont (label));
+        const auto area = getLabelBorderSize (label).subtractedFrom (label.getLocalBounds());
+        g.drawFittedText (tr (label.getText()), area, label.getJustificationType(),
+                          juce::jmax (1, (int) ((float) area.getHeight() / g.getCurrentFont().getHeight())),
+                          label.getMinimumHorizontalScale());
     }
 
     // ------------------------------------------------------------------ Sliders (flat bar)
@@ -149,7 +171,7 @@ public:
 
         g.setColour (over ? text : silver);
         g.setFont (medium (14.0f, 0.08f));
-        g.drawText (b.getButtonText().toUpperCase(), r.withRight (sr.getX() - 10.0f), juce::Justification::centredRight, false);
+        g.drawText (lang::upper (tr (b.getButtonText())), r.withRight (sr.getX() - 10.0f), juce::Justification::centredRight, false);
 
         const bool on = b.getToggleState();
         g.setColour (well);
@@ -189,6 +211,19 @@ public:
 
     juce::Font getTextButtonFont (juce::TextButton&, int h) override { return theme::medium (juce::jmin (15.0f, (float) h * 0.45f), 0.08f); }
 
+    void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
+    {
+        g.setFont (getTextButtonFont (b, b.getHeight()));
+        g.setColour (b.findColour (b.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId)
+                         .withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+        g.drawFittedText (tr (b.getButtonText()), b.getLocalBounds().reduced (6, 2), juce::Justification::centred, 1, 0.8f);
+    }
+
+    juce::Rectangle<int> getTooltipBounds (const juce::String& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override
+    {
+        return LookAndFeel_V4::getTooltipBounds (tr (tip), pos, parent);
+    }
+
     void drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height) override
     {
         g.fillAll (findColour (juce::TooltipWindow::backgroundColourId));
@@ -196,6 +231,6 @@ public:
         g.drawRect (0, 0, width, height);
         g.setColour (theme::silver);
         g.setFont (theme::regular (14.0f));
-        g.drawFittedText (text, juce::Rectangle<int> (0, 0, width, height).reduced (8, 4), juce::Justification::centredLeft, 4);
+        g.drawFittedText (tr (text), juce::Rectangle<int> (0, 0, width, height).reduced (8, 4), juce::Justification::centredLeft, 4);
     }
 };

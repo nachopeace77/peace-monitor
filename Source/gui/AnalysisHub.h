@@ -47,6 +47,18 @@ public:
     float widthHistory[historyLength] {};
     int historyPos = 0;
 
+    // Loudness history (10 points per second, 3 minutes) for the history graph
+    static constexpr int loudHistoryLength = 1800;
+    float shortTermHistory[loudHistoryLength] {}, momentaryHistory10[loudHistoryLength] {};
+    int loudHistoryPos = 0, loudHistoryCount = 0;
+    double loudHistoryAcc = 0.0;
+
+    // Peaks & clips log since the last reset
+    double analysedSeconds = 0.0;      // time with audio since reset
+    int truePeakOvers = 0, digitalClips = 0;
+    double lastOverAt = -1.0;          // analysedSeconds at the last over (-1 = none)
+    bool wasOverTp = false, wasClipping = false;
+
     bool isPeakHoldOn() const noexcept { return peakHoldParam->load() > 0.5f; }
 
     /** +3.01 dB in AES17 mode (a sine reads the same RMS as its peak), 0 in pure mode. */
@@ -56,6 +68,14 @@ public:
     float rmsStereoDb() const noexcept { const float v = readings.rmsStereoDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
     float midRmsDb() const noexcept { const float v = readings.midRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
     float sideRmsDb() const noexcept { const float v = readings.sideRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
+
+    /** RMS (meter calibration) a mix like this one needs to reach the given loudness:
+        target + average (RMS - momentary loudness) since the last reset. -150 until known. */
+    float rmsEquivalentDb (float targetLufs) const noexcept
+    {
+        return rmsLufsWeight >= 3.0 ? targetLufs + (float) (rmsLufsSum / rmsLufsWeight) : -150.f;
+    }
+    double rmsLufsSum = 0.0, rmsLufsWeight = 0.0;
 
     /** Dynamic (crest factor) per channel: peak minus AES17 RMS, in dB (sine = 0). */
     float dynamic[2] { 0.f, 0.f };

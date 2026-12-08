@@ -29,15 +29,23 @@ class LevelMeterPanel final : public HubView
 public:
     enum class Kind { integrated, shortTerm, momentary, rms, truePeak };
 
-    LevelMeterPanel (AnalysisHub& h, Kind k) : HubView (h), kind (k) {}
+    LevelMeterPanel (AnalysisHub& h, Kind k)
+        : HubView (h), kind (k),
+          // All meters are zoomed like bx_meter: 0 to -24 dB, a mark every 3 dB.
+          scaleBottom (-24.0f), scaleStep (3) {}
     void paint (juce::Graphics&) override;
 
-    static constexpr float scaleTop = 0.0f, scaleBottom = -36.0f;
+    const float scaleTop = 0.0f;
 
 private:
     void drawBar (juce::Graphics&, juce::Rectangle<float> r, float level, float hold, float accentFrom, bool silverOnly, juce::Colour accent);
     void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float dynamicDb);
+    /** Dynamic columns use their own scale: 0 to dynamicRangeDb over the upper part of the meter. */
+    static constexpr float dynamicRangeDb = 12.0f, dynamicScaleFraction = 0.62f;
+    static float dynamicY (juce::Rectangle<float> r, float dynamicDb);
     Kind kind;
+    const float scaleBottom;
+    const int scaleStep;
 };
 
 //==============================================================================
@@ -130,3 +138,20 @@ namespace viewhelpers
     /** L/R balance bar, +/-12 dB (positive = left louder, drawn towards L). */
     void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb);
 }
+
+//==============================================================================
+/** Main-page panel with mastering insights (preview of several modes). */
+class InsightPanel final : public HubView
+{
+public:
+    enum class Mode { loudnessHistory, punch, peaksLog };
+    InsightPanel (AnalysisHub& h, Mode m = Mode::loudnessHistory) : HubView (h), mode (m) {}
+    void setMode (Mode m) { mode = m; repaint(); }
+    void paint (juce::Graphics&) override;
+
+private:
+    void drawHistory (juce::Graphics&, juce::Rectangle<float> area);
+    void drawPunch (juce::Graphics&, juce::Rectangle<float> area);
+    void drawPeaksLog (juce::Graphics&, juce::Rectangle<float> area);
+    Mode mode;
+};

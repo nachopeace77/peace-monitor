@@ -48,7 +48,7 @@ namespace
         auto top = area.removeFromTop (14.0f);
         g.setColour (dim);
         g.setFont (medium (9.5f, 0.38f));
-        g.drawText ("DESIGNED BY", top, juce::Justification::centredRight, false);
+        g.drawText (tr ("DESIGNED BY"), top, juce::Justification::centredRight, false);
 
         if (custom.isValid())
         {
@@ -94,7 +94,7 @@ void ResetButton::paintButton (juce::Graphics& g, bool over, bool down)
     g.fillRect (r.getX() + 6.0f, r.getY() + 1.0f, r.getWidth() - 12.0f, 1.0f);
 
     const auto f = medium (14.5f, 0.08f);
-    const juce::String s ("RESET ANALYSIS");
+    const juce::String s (tr ("RESET ANALYSIS"));
     const float tw = theme::textWidth (f, s);
     const float total = tw + 30.0f;
     const float x = r.getCentreX() - total * 0.5f;
@@ -156,18 +156,20 @@ void ControlsPanel::paint (juce::Graphics& g)
 
     for (auto& r : rows)
         if (! r.labelArea.isEmpty())
-            drawSmallCaps (g, r.labelArea.toFloat(), r.label, silver, 12.0f);
+            drawSmallCaps (g, r.labelArea.toFloat(), r.label, silver, 12.0f);   // translated inside
 
     if (! notes.isEmpty())
     {
         g.setColour (dim);
         g.setFont (regular (13.0f));
-        g.drawFittedText (notes.joinIntoString ("\n"), notesArea.reduced (0, 4), juce::Justification::topLeft, 8);
+        juce::StringArray translated;
+        for (auto& n : notes) translated.add (tr (n));
+        g.drawFittedText (translated.joinIntoString ("\n"), notesArea.reduced (0, 4), juce::Justification::topLeft, 8);
     }
 }
 
 //==============================================================================
-MonitorControlPanel::MonitorControlPanel (PeaceMonitorProcessor& p) : proc (p)
+MonitorControlPanel::MonitorControlPanel (AnalysisHub& h) : hub (h), proc (h.processor)
 {
     setOpaque (true);
     auto& st = proc.getState();
@@ -186,6 +188,13 @@ MonitorControlPanel::MonitorControlPanel (PeaceMonitorProcessor& p) : proc (p)
     tpAtt = std::make_unique<SliderAttachment> (st, ParamIDs::customTp, tpSlider);
     lufsSlider.setTextValueSuffix (" LUFS");
     tpSlider.setTextValueSuffix (" dBTP");
+
+    ControlsPanel::styleSlider (rmsSlider);
+    rmsSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 74, 24);
+    rmsSlider.setTextValueSuffix (" dB");
+    rmsSlider.setTooltip ("RMS target, same calibration as the RMS meter (gold line on the meter)");
+    addAndMakeVisible (rmsSlider);
+    rmsAtt = std::make_unique<SliderAttachment> (st, ParamIDs::rmsTarget, rmsSlider);
 
     resetButton.onClick = [this] { proc.requestReset(); };
     addAndMakeVisible (resetButton);
@@ -207,18 +216,22 @@ void MonitorControlPanel::refresh()
 void MonitorControlPanel::resized()
 {
     auto b = getLocalBounds().reduced (16, 10);
-    b.removeFromTop (30);           // title
-    b.removeFromTop (16);           // label
-    platformBox.setBounds (b.removeFromTop (30));
-    b.removeFromTop (8);
-    b.removeFromTop (16);
-    lufsRow = b.removeFromTop (28);
+    b.removeFromTop (26);           // title
+    resetButton.setBounds (b.removeFromBottom (32));
+    targetLabel = b.removeFromTop (14);
+    platformBox.setBounds (b.removeFromTop (26));
     b.removeFromTop (6);
-    b.removeFromTop (16);
-    tpRow = b.removeFromTop (28);
-    resetButton.setBounds (b.removeFromBottom (40));
+    lufsLabel = b.removeFromTop (14);
+    lufsRow = b.removeFromTop (24);
+    b.removeFromTop (4);
+    tpLabel = b.removeFromTop (14);
+    tpRow = b.removeFromTop (24);
+    b.removeFromTop (4);
+    rmsLabel = b.removeFromTop (14);
+    rmsRow = b.removeFromTop (24);
     lufsSlider.setBounds (lufsRow.withTrimmedRight (30));
     tpSlider.setBounds (tpRow.withTrimmedRight (30));
+    rmsSlider.setBounds (rmsRow.withTrimmedRight (42));
 }
 
 void MonitorControlPanel::paint (juce::Graphics& g)
@@ -226,21 +239,43 @@ void MonitorControlPanel::paint (juce::Graphics& g)
     g.fillAll (background);
     drawPanel (g, getLocalBounds().toFloat().reduced (0.5f));
     auto b = getLocalBounds().toFloat().reduced (16.0f, 10.0f);
-    drawPanelTitle (g, b.removeFromTop (30.0f), "Monitor Control");
-    drawSmallCaps (g, b.removeFromTop (16.0f), "Target", silver, 11.5f);
+    drawPanelTitle (g, b.removeFromTop (26.0f), "Monitor Control");
+    drawSmallCaps (g, targetLabel.toFloat(), "Target", silver, 11.0f);
 
     const bool custom = lastCustom;
-    drawSmallCaps (g, juce::Rectangle<float> (b.getX(), (float) lufsRow.getY() - 16.0f, b.getWidth(), 14.0f), "Loudness Target", silver, 11.5f);
-    drawSmallCaps (g, juce::Rectangle<float> (b.getX(), (float) tpRow.getY() - 16.0f, b.getWidth(), 14.0f), "True Peak Limit", silver, 11.5f);
+    drawSmallCaps (g, lufsLabel.toFloat(), "Loudness Target", silver, 11.0f);
+    drawSmallCaps (g, tpLabel.toFloat(), "True Peak Limit", silver, 11.0f);
+    drawSmallCaps (g, rmsLabel.toFloat(), "RMS Target", silver, 11.0f);
+
+    // RMS this mix needs to reach the loudness target (same RMS algorithm as the meter)
+    {
+        const float target = proc.getTargetLufs();
+        const float eq = hub.rmsEquivalentDb (target);
+        const juce::String s = juce::String (target, 0) + " LUFS " + juce::String (juce::CharPointer_UTF8 ("\xe2\x89\x88 "))
+                               + (eq > -99.f ? formatSigned (eq) : juce::String ("--")) + " RMS";
+        g.setColour (goldLight);
+        g.setFont (medium (11.0f, 0.06f));
+        g.drawText (s, rmsLabel.toFloat(), juce::Justification::centredRight, false);
+    }
 
     g.setColour (juce::Colours::white.withAlpha (0.06f));
-    g.fillRect ((float) lufsRow.getX(), (float) lufsRow.getBottom() + 2.0f, (float) lufsRow.getWidth(), 1.0f);
-    g.fillRect ((float) tpRow.getX(), (float) tpRow.getBottom() + 2.0f, (float) tpRow.getWidth(), 1.0f);
+    for (auto* row : { &lufsRow, &tpRow, &rmsRow })
+        g.fillRect ((float) row->getX(), (float) row->getBottom() + 2.0f, (float) row->getWidth(), 1.0f);
+
+    // Distance from the RMS target (current RMS - target)
+    {
+        const float now = hub.display.rmsStereo;
+        const float d = now - proc.getRmsTarget();
+        g.setColour (now > -99.f ? (std::abs (d) <= 1.0f ? text : goldLight) : dim);
+        g.setFont (medium (14.0f));
+        g.drawText (now > -99.f ? formatSigned (d) : juce::String ("--"), rmsRow.toFloat().removeFromRight (40.0f),
+                    juce::Justification::centredRight, false);
+    }
 
     if (! custom)
     {
         g.setColour (text);
-        g.setFont (regular (21.0f));
+        g.setFont (regular (19.0f));
         g.drawText (juce::String (proc.getTargetLufs(), 1) + " LUFS", lufsRow.toFloat(), juce::Justification::centredLeft, false);
         g.drawText (juce::String (proc.getTruePeakLimit(), 1) + " dBTP", tpRow.toFloat(), juce::Justification::centredLeft, false);
     }
@@ -320,15 +355,16 @@ void HeaderBar::paint (juce::Graphics& g)
         // Gold subtitle, same metallic gradient family as the logo and signature
         const auto area = juce::Rectangle<float> (117.0f, 43.0f, 290.0f, 16.0f);
         const auto f = medium (11.5f, 0.17f);
-        const float tw = theme::textWidth (f, "PROFESSIONAL MASTERING ANALYZER");
+        const juce::String subtitle = tr ("PROFESSIONAL MASTERING ANALYZER");
+        const float tw = theme::textWidth (f, subtitle);
         juce::ColourGradient sub (goldLight, area.getX(), area.getY(), gold, area.getX() + tw, area.getBottom(), false);
         sub.addColour (0.5, juce::Colour (0xfff6dc9a));
         g.setGradientFill (sub);
         g.setFont (f);
-        g.drawText ("PROFESSIONAL MASTERING ANALYZER", area, juce::Justification::centredLeft, false);
+        g.drawText (subtitle, area, juce::Justification::centredLeft, false);
     }
 
-    drawSignature (g, { 1078.0f, 9.0f, 186.0f, 56.0f }, customSignature);
+    drawSignature (g, { (float) getWidth() - 202.0f, 9.0f, 186.0f, 56.0f }, customSignature);
 }
 
 void HeaderBar::Tab::paintButton (juce::Graphics& g, bool over, bool)
@@ -359,7 +395,8 @@ void HeaderBar::Tab::paintButton (juce::Graphics& g, bool over, bool)
 
     const juce::Colour ink = active ? goldLight : (over ? theme::text : silver);
     const auto f = medium (14.0f, 0.05f);
-    const float tw = theme::textWidth (f, getName());
+    const juce::String label = tr (getName());
+    const float tw = theme::textWidth (f, label);
     const float total = tw + 26.0f;
     const float x0 = r.getCentreX() - total * 0.5f;
     const float cy = r.getCentreY();
@@ -401,7 +438,7 @@ void HeaderBar::Tab::paintButton (juce::Graphics& g, bool over, bool)
     g.fillPath (ic);
 
     g.setFont (f);
-    g.drawText (getName(), juce::Rectangle<float> (x0 + 26.0f, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
+    g.drawText (label, juce::Rectangle<float> (x0 + 26.0f, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
 }
 
 //==============================================================================
@@ -422,9 +459,10 @@ FooterBar::FooterBar (AnalysisHub& h) : hub (h)
 
 void FooterBar::resized()
 {
-    monoButton.setBounds (944, 14, 110, 26);
-    holdButton.setBounds (1072, 14, 140, 26);
-    infoButton.setBounds (1228, 12, 30, 30);
+    const int w = getWidth();   // anchored to the right edge (the window can be any width)
+    monoButton.setBounds (w - 336, 14, 110, 26);
+    holdButton.setBounds (w - 208, 14, 140, 26);
+    infoButton.setBounds (w - 52, 12, 30, 30);
 }
 
 void FooterBar::setUpdate (const juce::String& version, const juce::String& url)
@@ -503,18 +541,18 @@ void FooterBar::paint (juce::Graphics& g)
 
     juce::StringArray alerts;
     if (tpMax > hub.processor.getTruePeakLimit())
-        alerts.add ("TRUE PEAK OVER LIMIT  " + formatSigned (tpMax) + " dBTP");
+        alerts.add (tr ("TRUE PEAK OVER LIMIT") + "  " + formatSigned (tpMax) + " dBTP");
 
     // Phase alerts must persist for 0.5 s to show, and stay visible for 1.5 s (no flicker).
     juce::String phase;
     const juce::String dot (juce::CharPointer_UTF8 ("\xc2\xb7"));
     if (audible && rd.correlation.load() < thr)
-        phase = "PHASE ALERT  " + dot + "  NEGATIVE CORRELATION";
+        phase = tr ("PHASE ALERT") + "  " + dot + "  " + tr ("NEGATIVE CORRELATION");
     else if (audible)
         for (int b = 0; b < 4; ++b)
             if (rd.bandCorrelation[(size_t) b].load() < thr)
             {
-                phase = "PHASE ALERT  " + dot + "  " + viewhelpers::bandName (b) + " BAND";
+                phase = tr ("PHASE ALERT") + "  " + dot + "  " + (lang::isSpanish() ? "BANDA " + viewhelpers::bandName (b) : viewhelpers::bandName (b) + " BAND");
                 break;
             }
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
@@ -528,14 +566,14 @@ void FooterBar::paint (juce::Graphics& g)
     if (now < phaseAlertUntil && lastPhaseAlert.isNotEmpty())
         alerts.add (lastPhaseAlert);
     if (rd.peakMax[0].load() >= 1.0f || rd.peakMax[1].load() >= 1.0f)
-        alerts.add ("DIGITAL CLIP");
+        alerts.add (tr ("DIGITAL CLIP"));
 
-    auto centre = juce::Rectangle<float> (380.0f, 0.0f, 540.0f, r.getHeight());
+    auto centre = juce::Rectangle<float> (380.0f, 0.0f, r.getWidth() - 740.0f, r.getHeight());
     updateArea = {};
     if (alerts.isEmpty() && updateVersion.isNotEmpty())
     {
         // New version notice (gold pill, click to download the installer)
-        const juce::String s = "NEW VERSION " + updateVersion + " AVAILABLE  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DOWNLOAD";
+        const juce::String s = tr ("NEW VERSION") + " " + updateVersion + " " + tr ("AVAILABLE") + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + tr ("DOWNLOAD");
         const auto f = medium (12.5f, 0.12f);
         const float tw = theme::textWidth (f, s);
         updateArea = juce::Rectangle<float> (tw + 44.0f, 28.0f).withCentre (centre.getCentre());
@@ -552,7 +590,7 @@ void FooterBar::paint (juce::Graphics& g)
     {
         g.setColour (dim);
         g.setFont (regular (12.5f, 0.28f));
-        g.drawText ("MASTERING REFERENCE  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  ITU-R BS.1770-4  "
+        g.drawText (tr ("MASTERING REFERENCE") + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  ITU-R BS.1770-4  "
                         + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  EBU R128",
                     centre, juce::Justification::centred, false);
     }
@@ -586,14 +624,14 @@ void AboutOverlay::paint (juce::Graphics& g)
     g.drawText ("PEACE MONITOR", b.removeFromTop (36.0f), juce::Justification::centred, false);
     g.setColour (silver);
     g.setFont (regular (13.0f, 0.15f));
-    g.drawText ("PROFESSIONAL MASTERING ANALYZER  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  v" + JucePlugin_VersionString,
+    g.drawText (tr ("PROFESSIONAL MASTERING ANALYZER") + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  v" + JucePlugin_VersionString,
                 b.removeFromTop (20.0f), juce::Justification::centred, false);
     b.removeFromTop (14.0f);
     g.setColour (dim);
     g.setFont (regular (14.0f));
-    g.drawFittedText ("Loudness per ITU-R BS.1770-4 and EBU R128 (Tech 3341 / 3342).\n"
-                      "True peak with 4x oversampling (2x at 88.2/96 kHz).\n"
-                      "Transparent analysis: the audio is never modified unless Mono is on.",
+    g.drawFittedText (tr ("Loudness per ITU-R BS.1770-4 and EBU R128 (Tech 3341 / 3342).\n"
+                          "True peak with 4x oversampling (2x at 88.2/96 kHz).\n"
+                          "Transparent analysis: the audio is never modified unless Mono is on."),
                       b.removeFromTop (60.0f).toNearestInt(), juce::Justification::centred, 3);
     b.removeFromTop (8.0f);
     g.setColour (gold);
@@ -601,43 +639,77 @@ void AboutOverlay::paint (juce::Graphics& g)
     g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS", b.removeFromTop (18.0f), juce::Justification::centred, false);
     g.setColour (faint);
     g.setFont (regular (12.0f));
-    g.drawText ("Click anywhere to close", b.removeFromBottom (16.0f), juce::Justification::centred, false);
+    g.drawText (tr ("Click anywhere to close"), b.removeFromBottom (16.0f), juce::Justification::centred, false);
 }
 
 //==============================================================================
 MainPage::MainPage (AnalysisHub& h)
     : integrated (h, LevelMeterPanel::Kind::integrated), shortTerm (h, LevelMeterPanel::Kind::shortTerm),
       momentary (h, LevelMeterPanel::Kind::momentary), rms (h, LevelMeterPanel::Kind::rms),
-      truePeak (h, LevelMeterPanel::Kind::truePeak), scope (h), bands (h), spectrum (h), tonal (h), control (h.processor)
+      truePeak (h, LevelMeterPanel::Kind::truePeak), scope (h), bands (h), spectrum (h),
+      slotA (h, h.processor.slotA), slotB (h, h.processor.slotB)
 {
     for (juce::Component* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &rms, &truePeak,
-                                                                         &scope, &bands, &spectrum, &tonal, &control })
+                                                                         &scope, &bands, &spectrum, &slotA, &slotB })
         addAndMakeVisible (c);
+   #if PEACE_SNAPSHOT
+    if (auto* s = std::getenv ("PEACE_SLOTS"))   // e.g. "2,3": preview of other panel choices
+    {
+        auto parts = juce::StringArray::fromTokens (s, ",", {});
+        if (parts.size() == 2) { slotA.setView (parts[0].getIntValue()); slotB.setView (parts[1].getIntValue()); }
+    }
+   #endif
 }
 
 void MainPage::resized()
 {
+    // Designed for 1280 x 580; any extra room (wide TV, tall window) goes to the panels that use it.
+    const int ex = juce::jmax (0, getWidth() - 1280), ey = juce::jmax (0, getHeight() - 580);
+    const int topH = 324 + ey * 56 / 100, botY = topH + 8, botH = getHeight() - botY;
+    const int mw = ex / 10;   // meters widen a little
     int x = 16;
     for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
     {
-        const int w = (m == &rms) ? 160 : 120;   // RMS is wider: L | Dynamic | R
-        m->setBounds (x, 0, w, 324);
+        const int w = ((m == &rms) ? 160 : 120) + mw / 5;   // RMS is wider: L | Dynamic | R
+        m->setBounds (x, 0, w, topH);
         x += w + 8;
     }
-    scope.setBounds (696, 0, 272, 324);
-    bands.setBounds (976, 0, 288, 324);
-    spectrum.setBounds (16, 332, 684, 248);
-    tonal.setBounds (708, 332, 316, 248);
-    control.setBounds (1032, 332, 232, 248);
+    const int rest = getWidth() - 16 - x;          // scope + bands share what is left (8 px gap)
+    const int scopeW = (rest - 8) * 272 / 560;
+    scope.setBounds (x, 0, scopeW, topH);
+    bands.setBounds (x + scopeW + 8, 0, getWidth() - 16 - (x + scopeW + 8), topH);
+
+    const int avail = getWidth() - 32 - 16;        // spectrum | slot A | slot B
+    const int specW = avail * 684 / 1232, aW = avail * 316 / 1232;
+    spectrum.setBounds (16, botY, specW, botH);
+    slotA.setBounds (16 + specW + 8, botY, aW, botH);
+    slotB.setBounds (16 + specW + 8 + aW + 8, botY, getWidth() - 16 - (16 + specW + 8 + aW + 8), botH);
+}
+
+juce::Rectangle<int> MainPage::tourArea (int target) const
+{
+    switch (target)
+    {
+        case TutorialOverlay::lufsMeters:    return integrated.getBounds().getUnion (momentary.getBounds());
+        case TutorialOverlay::rmsMeter:      return rms.getBounds();
+        case TutorialOverlay::truePeakMeter: return truePeak.getBounds();
+        case TutorialOverlay::scope:         return scope.getBounds();
+        case TutorialOverlay::bands:         return bands.getBounds();
+        case TutorialOverlay::spectrum:      return spectrum.getBounds();
+        case TutorialOverlay::slotA:         return slotA.getBounds();
+        case TutorialOverlay::slotB:         return slotB.getBounds();
+        case TutorialOverlay::bothSlots:     return slotA.getBounds().getUnion (slotB.getBounds());
+        default:                             return {};
+    }
 }
 
 void MainPage::animate()
 {
-    control.refresh();
     for (juce::Component* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &rms, &truePeak,
-                                                                         &scope, &bands, &spectrum, &tonal })
+                                                                         &scope, &bands, &spectrum })
         c->repaint();
-    control.repaint();
+    slotA.animate();
+    slotB.animate();
 }
 
 //==============================================================================
@@ -671,8 +743,8 @@ SpectrumPage::SpectrumPage (AnalysisHub& h) : spectrum (h, true)
 
 void SpectrumPage::resized()
 {
-    spectrum.setBounds (16, 0, 988, 580);
-    side.setBounds (1012, 0, 252, 580);
+    spectrum.setBounds (16, 0, getWidth() - 292, getHeight());
+    side.setBounds (getWidth() - 268, 0, 252, getHeight());
 }
 
 //==============================================================================
@@ -684,8 +756,8 @@ TonalPage::TonalPage (AnalysisHub& h) : tonal (h, true), summary (h)
 
 void TonalPage::resized()
 {
-    tonal.setBounds (16, 0, 908, 580);
-    summary.setBounds (932, 0, 332, 580);
+    tonal.setBounds (16, 0, getWidth() - 372, getHeight());
+    summary.setBounds (getWidth() - 348, 0, 332, getHeight());
 }
 
 void TonalPage::Summary::paint (juce::Graphics& g)
@@ -700,7 +772,7 @@ void TonalPage::Summary::paint (juce::Graphics& g)
     drawSmallCaps (g, b.removeFromTop (16.0f), "Reference", dim, 11.5f);
     g.setColour (text);
     g.setFont (regular (22.0f));
-    g.drawText (ref.name, b.removeFromTop (30.0f), juce::Justification::centredLeft, false);
+    g.drawText (tr (ref.name), b.removeFromTop (30.0f), juce::Justification::centredLeft, false);
     b.removeFromTop (12.0f);
 
     bool valid = false;
@@ -714,7 +786,7 @@ void TonalPage::Summary::paint (juce::Graphics& g)
         drawSmallCaps (g, row, labels[i], silver, 12.5f);
         if (! valid) continue;
         const float d = dev[(size_t) i];
-        juce::String verdict = std::abs (d) <= 2.0f ? "IN RANGE" : (d > 0 ? "TOO MUCH" : "TOO LITTLE");
+        juce::String verdict = tr (std::abs (d) <= 2.0f ? "IN RANGE" : (d > 0 ? "TOO MUCH" : "TOO LITTLE"));
         g.setColour (std::abs (d) <= 2.0f ? silver : goldLight);
         g.setFont (medium (11.5f, 0.08f));
         g.drawText (verdict, row.withTrimmedRight (78.0f), juce::Justification::centredRight, false);
@@ -729,11 +801,11 @@ void TonalPage::Summary::paint (juce::Graphics& g)
     auto line = [&] (const juce::String& name, const juce::String& typical, float value, float lo, float hi, const juce::String& unit)
     {
         auto row = b.removeFromTop (36.0f);
-        drawSmallCaps (g, row.removeFromTop (16.0f), name + "   " + typical, silver, 12.0f);
+        drawSmallCaps (g, row.removeFromTop (16.0f), tr (name) + "   " + typical, silver, 12.0f);
         const bool has = value > -99.0f;
         g.setColour (! has ? dim : (value >= lo && value <= hi ? text : goldLight));
         g.setFont (regular (17.0f));
-        g.drawText (has ? "Your mix:  " + juce::String (value, 1) + unit : juce::String ("Your mix:  --"), row, juce::Justification::centredLeft, false);
+        g.drawText (tr ("Your mix:") + "  " + (has ? juce::String (value, 1) + unit : juce::String ("--")), row, juce::Justification::centredLeft, false);
     };
     const juce::String dash (juce::CharPointer_UTF8 (" \xe2\x80\x93 "));
     line ("Integrated", juce::String (ref.lufsLow, 0) + dash + juce::String (ref.lufsHigh, 0) + " LUFS", rd.integrated.load(), ref.lufsLow, ref.lufsHigh, " LUFS");
@@ -742,8 +814,8 @@ void TonalPage::Summary::paint (juce::Graphics& g)
 
     g.setColour (faint);
     g.setFont (regular (12.5f));
-    g.drawFittedText ("Reference curves and loudness ranges are approximate guides taken from typical commercial releases. "
-                      "Trust your ears and your references.", b.removeFromBottom (54.0f).toNearestInt(), juce::Justification::bottomLeft, 4);
+    g.drawFittedText (tr ("Reference curves and loudness ranges are approximate guides taken from typical commercial releases. "
+                          "Trust your ears and your references."), b.removeFromBottom (54.0f).toNearestInt(), juce::Justification::bottomLeft, 4);
 }
 
 //==============================================================================
@@ -755,10 +827,14 @@ StereoPage::StereoPage (AnalysisHub& h) : scope (h, true), bands (h), stats (h),
 
 void StereoPage::resized()
 {
-    scope.setBounds (16, 0, 480, 580);
-    bands.setBounds (504, 0, 376, 324);
-    stats.setBounds (888, 0, 376, 324);
-    history.setBounds (504, 332, 760, 248);
+    const int ex = juce::jmax (0, getWidth() - 1280), ey = juce::jmax (0, getHeight() - 580);
+    const int scopeW = 480 + juce::jmin (ex / 3, ey);      // keeps the scope roughly square
+    const int topH = 324 + ey * 56 / 100;
+    const int x = 16 + scopeW + 8, restW = getWidth() - 16 - x;
+    scope.setBounds (16, 0, scopeW, getHeight());
+    bands.setBounds (x, 0, (restW - 8) / 2, topH);
+    stats.setBounds (x + (restW - 8) / 2 + 8, 0, restW - (restW - 8) / 2 - 8, topH);
+    history.setBounds (x, topH + 8, restW, getHeight() - topH - 8);
 }
 
 void StereoPage::animate()
@@ -844,15 +920,23 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
 
     about.autoCheck.onClick = [this] { if (onAutoCheckChanged) onAutoCheckChanged (about.autoCheck.getToggleState()); };
     about.checkNow.onClick  = [this] { if (onCheckNow) onCheckNow(); };
+    about.tutorial.onClick = [this] { if (onShowTutorial) onShowTutorial(); };
+    about.language.onChange = [this] { if (onLanguageChanged) onLanguageChanged (about.language.getSelectedId() == 2 ? 1 : 0); };
+}
+
+void SettingsPage::setLanguage (int language)
+{
+    about.language.setSelectedId (language == 1 ? 2 : 1, juce::dontSendNotification);
 }
 
 void SettingsPage::resized()
 {
-    crossovers.setBounds (16, 0, 410, 300);
-    loudness.setBounds (435, 0, 410, 300);
-    spectrum.setBounds (854, 0, 410, 300);
-    stereo.setBounds (16, 308, 410, 272);
-    about.setBounds (435, 308, 829, 272);
+    const int colW = (getWidth() - 32 - 18) / 3, topH = 300 + juce::jmax (0, getHeight() - 580) / 2;
+    crossovers.setBounds (16, 0, colW, topH);
+    loudness.setBounds (16 + colW + 9, 0, colW, topH);
+    spectrum.setBounds (16 + 2 * (colW + 9), 0, getWidth() - 16 - (16 + 2 * (colW + 9)), topH);
+    stereo.setBounds (16, topH + 8, colW, getHeight() - topH - 8);
+    about.setBounds (16 + colW + 9, topH + 8, getWidth() - 16 - (16 + colW + 9), getHeight() - topH - 8);
 }
 
 SettingsPage::About::About()
@@ -860,6 +944,11 @@ SettingsPage::About::About()
     setOpaque (true);
     addAndMakeVisible (autoCheck);
     addAndMakeVisible (checkNow);
+    addAndMakeVisible (tutorial);
+    language.addItem ("English", 1);
+    language.addItem (juce::String (juce::CharPointer_UTF8 ("Espa\xc3\xb1ol")), 2);
+    language.setSelectedId (1, juce::dontSendNotification);
+    addAndMakeVisible (language);
 }
 
 void SettingsPage::About::resized()
@@ -869,13 +958,17 @@ void SettingsPage::About::resized()
     row.removeFromBottom (0);
     checkNow.setBounds (row.removeFromRight (120));
     row.removeFromRight (12);
-    autoCheck.setBounds (row.removeFromRight (210));
+    autoCheck.setBounds (row.removeFromRight (250));
+    row.removeFromRight (12);
+    tutorial.setBounds (row.removeFromRight (130));
+    language.setBounds (getWidth() - 28 - 150, 22, 150, 30);
 }
 
-void SettingsPage::setUpdateState (bool autoCheckOn, const juce::String& status)
+void SettingsPage::setUpdateState (bool autoCheckOn, const juce::String& status, const juce::String& arg)
 {
     about.autoCheck.setToggleState (autoCheckOn, juce::dontSendNotification);
-    about.updateStatus = status;
+    about.statusKey = status;
+    about.statusArg = arg;
     about.repaint();
 }
 
@@ -890,27 +983,298 @@ void SettingsPage::About::paint (juce::Graphics& g)
 
     g.setColour (text);
     g.setFont (light (30.0f, 0.14f));
-    g.drawText ("PEACE MONITOR", b.removeFromTop (38.0f), juce::Justification::centredLeft, false);
+    {
+        auto titleRow = b.removeFromTop (38.0f);
+        g.drawText ("PEACE MONITOR", titleRow, juce::Justification::centredLeft, false);
+        // Language selector label (both languages, so anyone can find it)
+        drawSmallCaps (g, titleRow.withTrimmedRight (162.0f).withTrimmedTop (2.0f), "LANGUAGE / IDIOMA", gold, 11.5f,
+                       juce::Justification::centredRight);
+    }
     g.setColour (silver);
     g.setFont (regular (13.0f, 0.15f));
-    g.drawText ("PROFESSIONAL MASTERING ANALYZER  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  VERSION " + JucePlugin_VersionString,
+    g.drawText (tr ("PROFESSIONAL MASTERING ANALYZER") + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + tr ("VERSION") + " " + JucePlugin_VersionString,
                 b.removeFromTop (20.0f), juce::Justification::centredLeft, false);
     b.removeFromTop (14.0f);
     g.setColour (dim);
     g.setFont (regular (14.5f));
-    g.drawFittedText ("Loudness: ITU-R BS.1770-4 K-weighting and gating, EBU R128 momentary (400 ms), short-term (3 s), "
-                      "integrated and loudness range (EBU Tech 3342).\n"
-                      "Peaks: sample peak and true peak (4x oversampling up to 48 kHz, 2x up to 96 kHz).\n"
-                      "RMS: 300 ms window in dBFS, AES17 calibration (a sine reads its peak value) + Dynamic (peak - RMS).\n"
-                      "Stereo: correlation, 4-band correlation, width, mid/side and vectorscope.",
+    g.drawFittedText (tr ("Loudness: ITU-R BS.1770-4 K-weighting and gating, EBU R128 momentary (400 ms), short-term (3 s), "
+                          "integrated and loudness range (EBU Tech 3342).\n"
+                          "Peaks: sample peak and true peak (4x oversampling up to 48 kHz, 2x up to 96 kHz).\n"
+                          "RMS: 300 ms window in dBFS, AES17 calibration (a sine reads its peak value) + Dynamic (peak - RMS).\n"
+                          "Stereo: correlation, 4-band correlation, width, mid/side and vectorscope."),
                       b.removeFromTop (110.0f).toNearestInt(), juce::Justification::topLeft, 8);
     auto controls = b.removeFromBottom (28.0f);   // update toggle + Check Now live here
     g.setColour (silver);
     g.setFont (regular (12.5f));
-    g.drawText (updateStatus, controls.withTrimmedRight (350.0f), juce::Justification::centredLeft, true);
+    juce::String status;
+    if (statusKey == "New version")     status = tr ("New version") + " " + statusArg + " " + tr ("available") + ".";
+    else if (statusKey == "Up to date") status = tr ("Up to date") + " (" + tr ("version") + " " + statusArg + ").";
+    else                                status = tr (statusKey);
+    g.drawText (status, controls.withTrimmedRight (532.0f), juce::Justification::centredLeft, true);
     b.removeFromBottom (6.0f);
     g.setColour (gold);
     g.setFont (medium (13.0f, 0.2f));
-    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  DESIGNED BY NACHO PEACE",
+    g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + tr ("DESIGNED BY") + " NACHO PEACE",
                 b.removeFromBottom (20.0f), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
+//  SWITCHABLE PANELS (main page)
+//==============================================================================
+const char* SwitchableSlot::viewTitle (int v)
+{
+    static const char* titles[] = { "Tonal Balance", "Monitor Control", "Loudness History", "Punch & Dynamics", "Peaks & Clips" };
+    return titles[juce::jlimit (0, (int) numViews - 1, v)];
+}
+
+SwitchableSlot::SwitchableSlot (AnalysisHub& h, std::atomic<int>& c)
+    : choice (c), tonal (h), control (h), insight (h)
+{
+    addChildComponent (tonal);
+    addChildComponent (control);
+    addChildComponent (insight);
+    addAndMakeVisible (titleButton);
+    titleButton.onClick = [this] { showMenu(); };
+    setView (choice.load());
+}
+
+void SwitchableSlot::setView (int v)
+{
+    v = juce::jlimit (0, (int) numViews - 1, v);
+    current = v;
+    choice = v;
+    tonal.setVisible (v == tonalView);
+    control.setVisible (v == controlView);
+    insight.setVisible (v >= historyView);
+    if (v == historyView) insight.setMode (InsightPanel::Mode::loudnessHistory);
+    if (v == punchView)   insight.setMode (InsightPanel::Mode::punch);
+    if (v == peaksView)   insight.setMode (InsightPanel::Mode::peaksLog);
+    titleButton.toFront (false);
+    resized();
+    repaint();
+}
+
+void SwitchableSlot::resized()
+{
+    for (juce::Component* c : { (juce::Component*) &tonal, (juce::Component*) &control, (juce::Component*) &insight })
+        c->setBounds (getLocalBounds());
+    // the title row is the click area (the arrow is drawn right after the title, in the current language;
+    // on the wide Tonal Balance panel the genre box on the right stays clickable)
+    const int reserve = (current == tonalView && getWidth() >= 290) ? 160 : 16;
+    titleButton.setBounds (current == controlView ? 10 : 8, 6, getWidth() - (current == controlView ? 10 : 8) - reserve, 30);
+}
+
+void SwitchableSlot::animate()
+{
+    if (current == controlView) { control.refresh(); control.repaint(); }
+    else if (current == tonalView) tonal.repaint();
+    else insight.repaint();
+}
+
+void SwitchableSlot::showMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (tr ("Show in this panel"));
+    for (int v = 0; v < numViews; ++v)
+        m.addItem (v + 1, tr (viewTitle (v)), true, v == current);
+    juce::Component::SafePointer<SwitchableSlot> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&titleButton).withMinimumWidth (200),
+                     [safe] (int r) { if (safe != nullptr && r > 0) safe->setView (r - 1); });
+}
+
+void SwitchableSlot::TitleButton::paintButton (juce::Graphics& g, bool over, bool)
+{
+    // small arrow right after the panel title; the title itself is drawn by the panel
+    const auto title = lang::upper (tr (viewTitle (owner.current)));
+    const float tw = theme::textWidth (theme::medium (15.5f, 0.06f), title);
+    const float x = juce::jmin ((float) getWidth() - 12.0f, 6.0f + tw + 12.0f);
+    const float cy = (float) getHeight() * 0.5f + 1.0f;
+    if (over)
+    {
+        g.setColour (theme::gold.withAlpha (0.10f));
+        g.fillRoundedRectangle (getLocalBounds().toFloat().withWidth (juce::jmin ((float) getWidth(), x + 16.0f)), 5.0f);
+    }
+    juce::Path arrow;
+    arrow.addTriangle (x, cy - 3.0f, x + 9.0f, cy - 3.0f, x + 4.5f, cy + 3.0f);
+    g.setColour (over ? theme::goldLight : theme::gold);
+    g.fillPath (arrow);
+}
+
+//==============================================================================
+//  TUTORIAL (first run)
+//==============================================================================
+namespace
+{
+struct TourStep
+{
+    int target;                    // TutorialOverlay::Target highlighted (0 = none)
+    const char* title;
+    const char* text;
+};
+
+// Areas follow the editor layout (pages start at y = 80).
+const TourStep kTour[] = {
+    { TutorialOverlay::none, "Welcome to Peace Monitor",
+      "This short tour shows what each part of the plugin does. You can skip it at any time and open it again from Settings." },
+    { TutorialOverlay::tabs, "Pages",
+      "Switch between the Main view, the big Spectrum, Tonal Balance, Stereo and Settings." },
+    { TutorialOverlay::lufsMeters, "Loudness (LUFS)",
+      "Integrated: the loudness of the whole song (what the streaming platforms measure). Short-term: the last 3 seconds. Momentary: the last 0.4 seconds. The gold line is your target." },
+    { TutorialOverlay::rmsMeter, "RMS and Dynamic",
+      "RMS level of the left and right side (AES17, like bx_meter). The gold columns in the middle show the dynamic (peak minus RMS): long columns mean punch, very short columns mean a very compressed master. The gold line is your RMS target." },
+    { TutorialOverlay::truePeakMeter, "True Peak",
+      "The real peak level, including the peaks between samples. If it goes over the limit of your platform the number turns red and a warning appears at the bottom." },
+    { TutorialOverlay::scope, "Vectorscope, balance and correlation",
+      "The cloud shows the stereo image. Balance tells you if one side is louder. Correlation close to +1 is safe in mono; below 0 means phase problems." },
+    { TutorialOverlay::bands, "4-band correlation",
+      "Correlation of each frequency band. The lows should stay close to +1 so the bass stays solid in mono." },
+    { TutorialOverlay::spectrum, "Spectrum",
+      "Frequency content of your mix. Hover the graph to read frequency, note and level. The Spectrum page has a bigger view and its settings." },
+    { TutorialOverlay::slotA, "Tonal balance",
+      "Compares your mix with the chosen genre. The grey band is the typical range; arrows mark the bands with too much or too little energy." },
+    { TutorialOverlay::slotB, "Monitor control",
+      "Choose the platform: it sets the loudness target and the true peak limit. RMS target is your own RMS goal; the gold text shows the RMS your mix needs to reach the platform loudness. Reset Analysis clears every measurement." },
+    { TutorialOverlay::bothSlots, "Panels you can switch",
+      "Click the title of either of these two panels (the small gold arrow) to choose what it shows. Your choice is saved with the project." },
+    { TutorialOverlay::bothSlots, "What each panel shows",
+      "Tonal Balance and Monitor Control as you just saw. Loudness History: the loudness of the last 3 minutes. Punch & Dynamics: tells you if the master is squashed or punchy. Peaks & Clips: counts the true peak overs and clips." },
+    { TutorialOverlay::footerControls, "Mono, Peak Hold and About",
+      "Mono sums the output to check mono compatibility (only what you hear changes, never the meters). Peak Hold keeps the highest peaks until Reset. The i button shows information about Peace Monitor." },
+    { TutorialOverlay::settingsTab, "Settings",
+      "Language, crossovers, targets, display options, updates and this tutorial live here. Enjoy your mastering!" },
+};
+constexpr int kTourSteps = (int) (sizeof (kTour) / sizeof (kTour[0]));
+}
+
+TutorialOverlay::TutorialOverlay()
+{
+    setInterceptsMouseClicks (true, true);
+    setWantsKeyboardFocus (true);
+    for (auto* b : { &back, &next, &skip })
+        addAndMakeVisible (b);
+    back.onClick = [this] { goTo (step - 1); };
+    next.onClick = [this] { if (step >= kTourSteps - 1) finish(); else goTo (step + 1); };
+    skip.onClick = [this] { finish(); };
+}
+
+int TutorialOverlay::getNumSteps() const noexcept { return kTourSteps; }
+
+juce::Rectangle<float> TutorialOverlay::areaOf (int target) const
+{
+    return (target == none || ! areaFor) ? juce::Rectangle<float>() : areaFor (target);
+}
+
+void TutorialOverlay::start (int firstStep)
+{
+    setVisible (true);
+    toFront (true);
+    goTo (firstStep);
+}
+
+void TutorialOverlay::goTo (int s)
+{
+    step = juce::jlimit (0, kTourSteps - 1, s);
+    back.setVisible (step > 0);
+    next.setButtonText (step == kTourSteps - 1 ? "Start" : "Next");
+    skip.setVisible (step < kTourSteps - 1);
+    resized();
+    repaint();
+}
+
+void TutorialOverlay::finish()
+{
+    setVisible (false);
+    if (onFinished) onFinished();
+}
+
+bool TutorialOverlay::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey)     { finish(); return true; }
+    if (k == juce::KeyPress::rightKey || k == juce::KeyPress::returnKey) { next.triggerClick(); return true; }
+    if (k == juce::KeyPress::leftKey && step > 0) { goTo (step - 1); return true; }
+    return false;
+}
+
+juce::Rectangle<float> TutorialOverlay::cardBounds() const
+{
+    const float w = 470.0f, h = 236.0f;
+    const auto bounds = getLocalBounds().toFloat().reduced (14.0f);
+    const auto a = areaOf (kTour[step].target);
+    if (a.isEmpty())
+        return juce::Rectangle<float> (w + 40.0f, h + 20.0f).withCentre (bounds.getCentre());
+
+    auto fit = [&] (juce::Rectangle<float> c) { return bounds.contains (c); };
+    const float cx = juce::jlimit (bounds.getX() + w * 0.5f, bounds.getRight() - w * 0.5f, a.getCentreX());
+    const float cy = juce::jlimit (bounds.getY() + h * 0.5f, bounds.getBottom() - h * 0.5f, a.getCentreY());
+    const juce::Rectangle<float> options[] = {
+        { cx - w * 0.5f, a.getBottom() + 16.0f, w, h },          // below
+        { cx - w * 0.5f, a.getY() - 16.0f - h, w, h },           // above
+        { a.getRight() + 16.0f, cy - h * 0.5f, w, h },           // right
+        { a.getX() - 16.0f - w, cy - h * 0.5f, w, h },           // left
+    };
+    for (auto& c : options)
+        if (fit (c)) return c;
+    return juce::Rectangle<float> (w, h).withCentre (bounds.getCentre());   // big areas: card on top, centred
+}
+
+void TutorialOverlay::resized()
+{
+    auto c = cardBounds().reduced (22.0f, 18.0f);
+    auto row = c.removeFromBottom (32.0f).toNearestInt();
+    next.setBounds (row.removeFromRight (110));
+    row.removeFromRight (10);
+    back.setBounds (row.removeFromRight (100));
+    skip.setBounds (row.removeFromLeft (120));
+}
+
+void TutorialOverlay::paint (juce::Graphics& g)
+{
+    const auto all = getLocalBounds().toFloat();
+    const auto area = areaOf (kTour[step].target);
+
+    // dim everything except the highlighted area
+    juce::Path dimPath;
+    dimPath.addRectangle (all);
+    if (! area.isEmpty())
+    {
+        dimPath.addRoundedRectangle (area, 8.0f);
+        dimPath.setUsingNonZeroWinding (false);
+    }
+    g.setColour (juce::Colours::black.withAlpha (0.74f));
+    g.fillPath (dimPath);
+
+    if (! area.isEmpty())
+    {
+        g.setColour (gold.withAlpha (0.25f));
+        g.drawRoundedRectangle (area.expanded (3.0f), 10.0f, 4.0f);
+        g.setColour (goldLight);
+        g.drawRoundedRectangle (area, 8.0f, 1.6f);
+    }
+
+    // card
+    const auto card = cardBounds();
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.fillRoundedRectangle (card.translated (0.0f, 4.0f).expanded (2.0f), 12.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff202024), 0, card.getY(), juce::Colour (0xff141416), 0, card.getBottom(), false));
+    g.fillRoundedRectangle (card, 10.0f);
+    g.setColour (gold.withAlpha (0.85f));
+    g.drawRoundedRectangle (card.reduced (0.5f), 10.0f, 1.2f);
+
+    auto b = card.reduced (22.0f, 18.0f);
+    auto top = b.removeFromTop (18.0f);
+    g.setColour (dim);
+    g.setFont (medium (11.5f, 0.12f));
+    g.drawText (juce::String (step + 1) + " / " + juce::String (kTourSteps), top, juce::Justification::centredRight, false);
+    g.setColour (gold);
+    g.drawText (lang::upper (tr ("Quick tour")), top, juce::Justification::centredLeft, false);
+    b.removeFromTop (6.0f);
+    g.setColour (theme::text);
+    g.setFont (medium (19.0f, 0.02f));
+    const auto& s = kTour[step];
+    g.drawText (tr (s.title), b.removeFromTop (26.0f), juce::Justification::centredLeft, true);
+    b.removeFromTop (6.0f);
+    b.removeFromBottom (40.0f);
+    g.setColour (silver);
+    g.setFont (regular (14.5f));
+    g.drawFittedText (tr (s.text), b.toNearestInt(), juce::Justification::topLeft, 6, 0.95f);
 }

@@ -26,6 +26,7 @@ namespace ParamIDs
     inline constexpr const char* rmsMode       = "rmsMode";
     inline constexpr const char* numRefresh    = "numRefresh";
     inline constexpr const char* corrMode      = "corrMode";
+    inline constexpr const char* rmsTarget     = "rmsTarget";
 }
 
 class PeaceMonitorProcessor final : public juce::AudioProcessor
@@ -64,6 +65,8 @@ public:
 
     float getTargetLufs() const noexcept;
     float getTruePeakLimit() const noexcept;
+    /** RMS target (dB, same calibration as the RMS meter). */
+    float getRmsTarget() const noexcept { return rmsTargetParam->load(); }
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
 
     pm::MeterReadings& getReadings() noexcept { return engine.readings; }
@@ -74,6 +77,8 @@ public:
     std::atomic<int> editorWidth { 1280 }, editorHeight { 720 };
     // Last selected page (GUI only)
     std::atomic<int> lastPage { 0 };
+    /** What the two switchable panels of the main page show (see SwitchableSlot::View). */
+    std::atomic<int> slotA { 0 }, slotB { 1 };
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
@@ -93,6 +98,7 @@ private:
     std::atomic<float>* platformParam = nullptr;
     std::atomic<float>* customLufsParam = nullptr;
     std::atomic<float>* customTpParam = nullptr;
+    std::atomic<float>* rmsTargetParam = nullptr;
     std::atomic<float>* corrModeParam = nullptr;
 
     std::atomic<bool> resetRequested { false };

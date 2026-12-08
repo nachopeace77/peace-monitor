@@ -3,6 +3,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Lang.h"
 
 namespace theme
 {
@@ -138,7 +139,7 @@ inline void drawPanelTitle (juce::Graphics& g, juce::Rectangle<float> r, const j
 {
     g.setColour (text.withAlpha (0.92f));
     g.setFont (medium (15.5f, 0.06f));
-    g.drawText (title.toUpperCase(), r, j, false);
+    g.drawText (lang::upper (tr (title)), r, j, false);
 }
 
 inline void drawSmallCaps (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& s,
@@ -146,7 +147,7 @@ inline void drawSmallCaps (juce::Graphics& g, juce::Rectangle<float> r, const ju
 {
     g.setColour (c);
     g.setFont (medium (h, 0.08f));
-    g.drawText (s.toUpperCase(), r, j, false);
+    g.drawText (lang::upper (tr (s)), r, j, false);
 }
 
 /** Minimal geometric "NP" monogram: one continuous monoline where the right stem

@@ -23,24 +23,56 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
     }
     canvas.addChildComponent (about);
     about.setBounds (0, 0, theme::baseWidth, theme::baseHeight);
+    canvas.addChildComponent (tutorial);
+    tutorial.areaFor = [this] (int t) -> juce::Rectangle<float>
+    {
+        switch (t)
+        {
+            case TutorialOverlay::tabs:           return { 404.0f, 14.0f, 640.0f, 44.0f };
+            case TutorialOverlay::settingsTab:    return { 912.0f, 14.0f, 132.0f, 44.0f };
+            case TutorialOverlay::footerControls: return { (float) footer.getWidth() - 344.0f, (float) footer.getY() - 2.0f, 336.0f, 54.0f };
+            default:
+                return mainPage.tourArea (t).translated (0, mainPage.getY()).toFloat().expanded (4.0f);
+        }
+    };
+    tutorial.setBounds (0, 0, theme::baseWidth, theme::baseHeight);
 
     header.onTabSelected = [this] (int i) { showPage (i); };
     footer.onInfo = [this] { about.setVisible (true); about.toFront (false); };
 
     showPage (juce::jlimit (0, 4, proc.lastPage.load()));
 
-    constrainer.setFixedAspectRatio ((double) theme::baseWidth / (double) theme::baseHeight);
-    constrainer.setSizeLimits (896, 504, 2560, 1440);
+    // Free size: stretch it to any shape (e.g. a whole TV). Text and meters keep their proportions;
+    // the extra room goes to the panels that can use it.
+    constrainer.setSizeLimits (896, 504, 3840, 2160);
     setConstrainer (&constrainer);
     setResizable (true, true);
-    setSize (juce::jlimit (896, 2560, proc.editorWidth.load()), juce::jlimit (504, 1440, proc.editorHeight.load()));
+    setSize (juce::jlimit (896, 3840, proc.editorWidth.load()), juce::jlimit (504, 2160, proc.editorHeight.load()));
 
     lastTickMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
 
-   #if ! PEACE_SNAPSHOT
-    // ---- Update notice
+   #if PEACE_SNAPSHOT
+    if (auto* l = std::getenv ("PEACE_LANG")) lang::set (juce::String (l) == "es" ? lang::spanish : lang::english);
+    else lang::set (lang::english);
+   #else
     userSettings = std::make_unique<juce::PropertiesFile> (updates::settingsOptions());
+
+    // ---- Language (shared by every Peace Monitor window; first time = system language)
+    if (! lang::isChosen())
+    {
+        const auto saved = userSettings->getValue ("language");
+        lang::set (saved == "es" ? lang::spanish : saved == "en" ? lang::english : lang::systemLanguage());
+    }
+    settingsPage.onLanguageChanged = [this] (int l)
+    {
+        lang::set (l);
+        userSettings->setValue ("language", l == lang::spanish ? "es" : "en");
+        userSettings->saveIfNeeded();
+        refreshLanguage();
+    };
+
+    // ---- Update notice
     settingsPage.onAutoCheckChanged = [this] (bool on)
     {
         userSettings->setValue ("checkUpdates", on);
@@ -50,7 +82,18 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
     };
     settingsPage.onCheckNow = [this] { startUpdateCheck (true); };
     startUpdateCheck (false);
+
+    // ---- First-run tutorial
+    tutorial.onFinished = [this]
+    {
+        userSettings->setValue ("tutorialDone", true);
+        userSettings->saveIfNeeded();
+    };
+    settingsPage.onShowTutorial = [this] { startTutorial (0); };
+    if (! userSettings->getBoolValue ("tutorialDone", false))
+        startTutorial (0);
    #endif
+    refreshLanguage();
 }
 
 void PeaceMonitorEditor::startUpdateCheck (bool userRequested)
@@ -101,12 +144,9 @@ void PeaceMonitorEditor::applyUpdateInfo (const updates::Info& info, bool fromCa
         userSettings->saveIfNeeded();
     }
 
-    juce::String status;
-    if (! info.ok)          status = "Could not check for updates (offline?).";
-    else if (info.newer)    status = "New version " + info.latest + " available.";
-    else                    status = juce::String ("Up to date (version ") + JucePlugin_VersionString + ").";
-
-    settingsPage.setUpdateState (autoOn, status);
+    if (! info.ok)          settingsPage.setUpdateState (autoOn, "Could not check for updates (offline?).");
+    else if (info.newer)    settingsPage.setUpdateState (autoOn, "New version", info.latest);
+    else                    settingsPage.setUpdateState (autoOn, "Up to date", JucePlugin_VersionString);
     footer.setUpdate (info.ok && info.newer ? info.latest : juce::String(), info.url);
 }
 
@@ -131,8 +171,18 @@ void PeaceMonitorEditor::paint (juce::Graphics& g)
 
 void PeaceMonitorEditor::resized()
 {
-    const float scale = (float) getWidth() / (float) theme::baseWidth;
+    // Uniform scale (nothing gets distorted); the design canvas grows in the other direction.
+    const float scale = juce::jmin ((float) getWidth() / (float) theme::baseWidth, (float) getHeight() / (float) theme::baseHeight);
+    const int W = juce::jmax (theme::baseWidth, juce::roundToInt ((float) getWidth() / scale));
+    const int H = juce::jmax (theme::baseHeight, juce::roundToInt ((float) getHeight() / scale));
+    canvas.setBounds (0, 0, W, H);
     canvas.setTransform (juce::AffineTransform::scale (scale));
+    header.setBounds (0, 0, W, 72);
+    footer.setBounds (0, H - 52, W, 52);
+    for (auto* pg : pages)
+        pg->setBounds (0, 80, W, H - 140);
+    about.setBounds (0, 0, W, H);
+    tutorial.setBounds (0, 0, W, H);
     proc.editorWidth = getWidth();
     proc.editorHeight = getHeight();
 }
@@ -150,4 +200,20 @@ void PeaceMonitorEditor::timerCallback()
     const double dt = juce::jlimit (0.005, 0.25, (now - lastTickMs) * 0.001);
     lastTickMs = now;
     tick (dt);
+    if (lang::changeCount().load() != seenLanguageChange)   // language changed (here or in another window)
+        refreshLanguage();
+}
+
+void PeaceMonitorEditor::startTutorial (int firstStep)
+{
+    about.setVisible (false);
+    showPage (0);
+    tutorial.start (firstStep);
+}
+
+void PeaceMonitorEditor::refreshLanguage()
+{
+    seenLanguageChange = lang::changeCount().load();
+    settingsPage.setLanguage (lang::isSpanish() ? 1 : 0);
+    canvas.repaint();
 }

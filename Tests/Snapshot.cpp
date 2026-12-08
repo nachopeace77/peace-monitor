@@ -84,6 +84,11 @@ int main (int argc, char** argv)
 
     std::unique_ptr<PeaceMonitorEditor> editor (dynamic_cast<PeaceMonitorEditor*> (proc.createEditor()));
     editor->setSize (1280, 720);
+    if (auto* sz = std::getenv ("PEACE_SIZE"))   // e.g. "1920x900"
+    {
+        auto p = juce::StringArray::fromTokens (sz, "x", {});
+        if (p.size() == 2) editor->setSize (p[0].getIntValue(), p[1].getIntValue());
+    }
 
     TestMix mix;
     juce::AudioBuffer<float> buffer (2, block);
@@ -133,6 +138,20 @@ int main (int argc, char** argv)
         juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_main@2x.png"));
         os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    // Guided tour, one image per step (PEACE_TUTORIAL=1)
+    if (std::getenv ("PEACE_TUTORIAL") != nullptr)
+    {
+        for (int s = 0; s < editor->getTutorialSteps(); ++s)
+        {
+            editor->startTutorial (s);
+            run (0.1);
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile ("tutorial_" + juce::String (s + 1).paddedLeft ('0', 2) + ".png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
     }
 
     auto& rd = proc.getReadings();

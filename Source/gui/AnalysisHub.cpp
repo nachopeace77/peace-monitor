@@ -38,9 +38,18 @@ AnalysisHub::AnalysisHub (PeaceMonitorProcessor& p)
 
 void AnalysisHub::clearAll()
 {
+    std::fill (std::begin (shortTermHistory), std::end (shortTermHistory), -150.f);
+    std::fill (std::begin (momentaryHistory10), std::end (momentaryHistory10), -150.f);
+    loudHistoryPos = loudHistoryCount = 0;
+    loudHistoryAcc = 0.0;
+    analysedSeconds = 0.0;
+    truePeakOvers = digitalClips = 0;
+    lastOverAt = -1.0;
+    wasOverTp = wasClipping = false;
     for (auto& pw : power) std::fill (pw.begin(), pw.end(), 1.0e-15f);
     std::fill (longTerm.begin(), longTerm.end(), 1.0e-15f);
     longTermWeight = 0.0;
+    rmsLufsSum = rmsLufsWeight = 0.0;
     for (auto& b : peak) b = {};
     for (auto& b : truePeak) b = {};
     dynamic[0] = dynamic[1] = 0.f;
@@ -69,6 +78,40 @@ void AnalysisHub::update (double dt)
     computeSpectra (dt);
     updateBars (dt);
     updateDisplay (dt);
+
+    {
+        // RMS - loudness offset of this mix, measured while there is real programme material
+        const float m = readings.momentary.load(), r = rmsStereoDb();
+        if (m > -50.f && r > -99.f)
+        {
+            rmsLufsSum += (double) (r - m) * dt;
+            rmsLufsWeight += dt;
+        }
+    }
+
+    {
+        const float m = readings.momentary.load();
+        const bool audible = m > -70.f;
+        if (audible) analysedSeconds += dt;
+
+        loudHistoryAcc += dt;
+        if (loudHistoryAcc >= 0.1 && (audible || loudHistoryCount > 0))
+        {
+            loudHistoryAcc = 0.0;
+            loudHistoryPos = (loudHistoryPos + 1) % loudHistoryLength;
+            shortTermHistory[loudHistoryPos] = readings.shortTerm.load();
+            momentaryHistory10[loudHistoryPos] = m;
+            loudHistoryCount = juce::jmin (loudHistoryCount + 1, loudHistoryLength);
+        }
+
+        const float tp = juce::jmax (truePeak[0].level, truePeak[1].level);
+        const bool over = tp > processor.getTruePeakLimit();
+        if (over && ! wasOverTp) { ++truePeakOvers; lastOverAt = analysedSeconds; }
+        wasOverTp = over;
+        const bool clip = juce::jmax (peak[0].level, peak[1].level) >= -0.001f;
+        if (clip && ! wasClipping) { ++digitalClips; lastOverAt = analysedSeconds; }
+        wasClipping = clip;
+    }
 
     historyPos = (historyPos + 1) % historyLength;
     momentaryHistory[historyPos] = readings.momentary.load();

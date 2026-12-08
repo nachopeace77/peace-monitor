@@ -17,22 +17,12 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # Pushes to main build Windows only (test there first). The Macs build when a release tag
+      # (v*) is pushed or when the workflow is started by hand (Actions > Run workflow).
+      # Two independent Mac machines (Apple Silicon and Intel pools) build the same universal
+      # plugin (arm64 + x86_64), so if one pool is busy the other delivers.
       matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            artifact: PeaceMonitor-VST3-Windows
-            configure: -A x64
-          # Two independent Mac machines (Apple Silicon and Intel pools). Each one builds the
-          # same universal plugin (arm64 + x86_64), so if one pool is busy the other delivers.
-          - name: macOS (Apple Silicon runner)
-            os: macos-15
-            artifact: PeaceMonitor-VST3-macOS
-            configure: -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
-          - name: macOS (Intel runner)
-            os: macos-15-intel
-            artifact: PeaceMonitor-VST3-macOS-intel-runner
-            configure: -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"},{"name":"macOS (Apple Silicon runner)","os":"macos-15","artifact":"PeaceMonitor-VST3-macOS"},{"name":"macOS (Intel runner)","os":"macos-15-intel","artifact":"PeaceMonitor-VST3-macOS-intel-runner"}]' || '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"}]') }}
 
     steps:
       - name: Checkout
@@ -40,7 +30,12 @@ jobs:
 
       - name: Configure (downloads JUCE automatically)
         shell: bash
-        run: cmake -S . -B build ${{ matrix.configure }}
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          else
+            cmake -S . -B build -A x64
+          fi
 
       - name: Build VST3
         shell: bash

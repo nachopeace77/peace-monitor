@@ -103,6 +103,12 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Installer copies with fixed names (for permanent "latest" download links)
+        run: |
+          cd artifacts
+          for f in *-Windows-Installer.exe; do [ -e "$f" ] && cp "$f" PeaceMonitor-Windows-Installer.exe; done
+          for f in *-macOS-Installer.pkg;   do [ -e "$f" ] && cp "$f" PeaceMonitor-macOS-Installer.pkg; done
+          ls -l
       - uses: softprops/action-gh-release@v2
         with:
           files: |

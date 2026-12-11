@@ -1,0 +1,35 @@
+name: Fixed-name installers
+
+# Adds PeaceMonitor-Windows-Installer.exe and PeaceMonitor-macOS-Installer.pkg (no version in the
+# name) to a release, so these links always download the newest version:
+#   https://github.com/nachopeace77/peace-monitor/releases/latest/download/PeaceMonitor-Windows-Installer.exe
+#   https://github.com/nachopeace77/peace-monitor/releases/latest/download/PeaceMonitor-macOS-Installer.pkg
+# New releases get them automatically (build.yml); run this by hand
+# (Actions > Fixed-name installers > Run workflow) for a release published before.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.3.0)"
+        required: true
+        default: "v1.3.0"
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the installers and upload copies with fixed names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir dl && cd dl
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "PeaceMonitor-*.*.*-Windows-Installer.exe" -p "PeaceMonitor-*.*.*-macOS-Installer.pkg"
+          cp PeaceMonitor-*-Windows-Installer.exe ../PeaceMonitor-Windows-Installer.exe
+          cp PeaceMonitor-*-macOS-Installer.pkg ../PeaceMonitor-macOS-Installer.pkg
+          cd ..
+          ls -l PeaceMonitor-Windows-Installer.exe PeaceMonitor-macOS-Installer.pkg
+          gh release upload "$TAG" PeaceMonitor-Windows-Installer.exe PeaceMonitor-macOS-Installer.pkg -R "$GITHUB_REPOSITORY" --clobber

@@ -134,6 +134,9 @@ public:
     void animate();
     void setView (int v);
     int getView() const noexcept { return current; }
+   #if PEACE_SNAPSHOT
+    void debugShowMenu (juce::Component* embedIn) { showMenu (embedIn); }
+   #endif
 
 private:
     struct TitleButton final : public juce::Button
@@ -146,7 +149,7 @@ private:
         void paintButton (juce::Graphics&, bool over, bool down) override;
         SwitchableSlot& owner;
     };
-    void showMenu();
+    void showMenu (juce::Component* embedIn = nullptr);
 
     std::atomic<int>& choice;
     TonalBalanceView tonal;
@@ -200,6 +203,9 @@ public:
     void animate() override;
     /** Position of a part of the page for the tutorial (TutorialOverlay::Target). */
     juce::Rectangle<int> tourArea (int target) const;
+   #if PEACE_SNAPSHOT
+    void debugShowSlotMenu (int slot) { (slot == 0 ? slotA : slotB).debugShowMenu (this); }
+   #endif
 
 private:
     LevelMeterPanel integrated, shortTerm, momentary, rms, truePeak;

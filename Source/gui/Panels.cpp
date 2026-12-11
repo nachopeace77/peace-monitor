@@ -1071,14 +1071,17 @@ void SwitchableSlot::animate()
     else insight.repaint();
 }
 
-void SwitchableSlot::showMenu()
+void SwitchableSlot::showMenu (juce::Component* embedIn)
 {
     juce::PopupMenu m;
+    m.setLookAndFeel (&getLookAndFeel());
     m.addSectionHeader (tr ("Show in this panel"));
     for (int v = 0; v < numViews; ++v)
         m.addItem (v + 1, tr (viewTitle (v)), true, v == current);
     juce::Component::SafePointer<SwitchableSlot> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&titleButton).withMinimumWidth (200),
+    auto options = juce::PopupMenu::Options().withTargetComponent (&titleButton).withMinimumWidth (200);
+    if (embedIn != nullptr) options = options.withParentComponent (embedIn);
+    m.showMenuAsync (options,
                      [safe] (int r) { if (safe != nullptr && r > 0) safe->setView (r - 1); });
 }
 

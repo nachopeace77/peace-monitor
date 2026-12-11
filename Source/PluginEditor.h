@@ -23,6 +23,11 @@ public:
 
     /** Runs the analysis update once (used by the screenshot tool). */
     void tick (double dtSeconds);
+   #if PEACE_SNAPSHOT
+    /** Opens the "show in this panel" menu for slot 0 or 1, embedded as a child component
+        (so it can be captured without a real OS window) (used by the screenshot tool). */
+    void debugShowSlotMenu (int slot);
+   #endif
 
 private:
     void timerCallback() override;

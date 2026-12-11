@@ -154,6 +154,20 @@ int main (int argc, char** argv)
         }
     }
 
+    // Open the "show in this panel" popup menu (embedded as a child component, so it is
+    // captured as part of the editor's own snapshot) to check its look.
+    if (auto* sm = std::getenv ("PEACE_MENU"))
+    {
+        editor->showPage (0);
+        run (0.2);
+        editor->debugShowSlotMenu (juce::String (sm).getIntValue());
+        run (0.2);
+        auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_menu.png"));
+        os.setPosition (0); os.truncate();
+        juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+
     auto& rd = proc.getReadings();
     std::printf ("I %.2f  S %.2f  M %.2f  LRA %.2f  RMS %.2f  TP %.2f/%.2f  corr %.2f  width %.1f\n",
                  rd.integrated.load(), rd.shortTerm.load(), rd.momentary.load(), rd.loudnessRange.load(), rd.rmsStereoDb.load(),

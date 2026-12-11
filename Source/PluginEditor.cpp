@@ -194,6 +194,10 @@ void PeaceMonitorEditor::tick (double dt)
     footer.repaint();
 }
 
+#if PEACE_SNAPSHOT
+void PeaceMonitorEditor::debugShowSlotMenu (int slot) { mainPage.debugShowSlotMenu (slot); }
+#endif
+
 void PeaceMonitorEditor::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();

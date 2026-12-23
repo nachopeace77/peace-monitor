@@ -21,12 +21,18 @@ public:
     void startTutorial (int firstStep = 0);
     int getTutorialSteps() const noexcept { return tutorial.getNumSteps(); }
 
+    /** Shows one big meter (LevelMeterPanel::Kind as int) instead of the full view; -1 = full view. */
+    void showSolo (int kind);
+    bool isSolo() const noexcept { return solo.isVisible(); }
+
     /** Runs the analysis update once (used by the screenshot tool). */
     void tick (double dtSeconds);
    #if PEACE_SNAPSHOT
     /** Opens the "show in this panel" menu for slot 0 or 1, embedded as a child component
         (so it can be captured without a real OS window) (used by the screenshot tool). */
     void debugShowSlotMenu (int slot);
+    bool debugClickMeterIcon (int kind) { return mainPage.debugClickMeterIcon (kind); }
+    int debugSoloKind() const { return solo.isVisible() ? solo.getKind() : -1; }
    #endif
 
 private:
@@ -56,6 +62,7 @@ private:
     SettingsPage settingsPage;
     AboutOverlay about;
     TutorialOverlay tutorial;
+    SoloMeterView solo;
     std::array<Page*, 5> pages;
     int currentPage = 0;
 

@@ -82,6 +82,9 @@ APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { ParamIDs::rmsTarget, 1 }, "RMS Target",
                                                        NormalisableRange<float> (-30.f, 0.f, 0.1f), -10.f,
                                                        AudioParameterFloatAttributes().withLabel ("dB RMS")));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::rmsScale, 1 }, "RMS Meter Scale",
+                                                        StringArray { "0 to -24 dB", "0 to -48 dB" }, 0,
+                                                        AudioParameterChoiceAttributes().withAutomatable (false)));
     return layout;
 }
 
@@ -215,6 +218,18 @@ void PeaceMonitorProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("page", lastPage.load(), nullptr);
     state.setProperty ("slotA", slotA.load(), nullptr);
     state.setProperty ("slotB", slotB.load(), nullptr);
+    state.setProperty ("soloMeter", soloMeter.load(), nullptr);
+    for (int i = 0; i < 3; ++i)
+    {
+        state.setProperty ("soloW" + juce::String (i), soloW[i].load(), nullptr);
+        state.setProperty ("soloH" + juce::String (i), soloH[i].load(), nullptr);
+    }
+    state.setProperty ("lufsScale48", lufsScale48.load(), nullptr);
+    state.setProperty ("tpScale48", tpScale48.load(), nullptr);
+    state.setProperty ("lufsTargetLine", lufsTargetLine.load(), nullptr);
+    state.setProperty ("tpLimitLine", tpLimitLine.load(), nullptr);
+    state.setProperty ("dynFloat", dynFloat.load(), nullptr);
+    state.setProperty ("rmsTargetLine", rmsTargetLine.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -230,6 +245,19 @@ void PeaceMonitorProcessor::setStateInformation (const void* data, int sizeInByt
             lastPage = (int) state.getProperty ("page", 0);
             slotA = (int) state.getProperty ("slotA", 0);
             slotB = (int) state.getProperty ("slotB", 1);
+            soloMeter = (int) state.getProperty ("soloMeter", -1);
+            static const int defW[3] = { 340, 232, 232 };
+            for (int i = 0; i < 3; ++i)
+            {
+                soloW[i] = (int) state.getProperty ("soloW" + juce::String (i), defW[i]);
+                soloH[i] = (int) state.getProperty ("soloH" + juce::String (i), 800);
+            }
+            lufsScale48 = (bool) state.getProperty ("lufsScale48", false);
+            tpScale48 = (bool) state.getProperty ("tpScale48", false);
+            lufsTargetLine = (bool) state.getProperty ("lufsTargetLine", true);
+            tpLimitLine = (bool) state.getProperty ("tpLimitLine", true);
+            dynFloat = (bool) state.getProperty ("dynFloat", true);
+            rmsTargetLine = (bool) state.getProperty ("rmsTargetLine", true);
             apvts.replaceState (state);
         }
 }

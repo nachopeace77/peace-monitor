@@ -4,6 +4,7 @@
 PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
     : AudioProcessorEditor (&p), proc (p), hub (p), footer (hub),
       mainPage (hub), spectrumPage (hub), tonalPage (hub), stereoPage (hub), settingsPage (p),
+      solo (hub),
       pages { &mainPage, &spectrumPage, &tonalPage, &stereoPage, &settingsPage }
 {
     setLookAndFeel (&lnf);
@@ -37,6 +38,10 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
     };
     tutorial.setBounds (0, 0, theme::baseWidth, theme::baseHeight);
 
+    addChildComponent (solo);
+    solo.onBack = [this] { showSolo (-1); };
+    mainPage.onShowSolo = [this] (int kind) { showSolo (kind); };
+
     header.onTabSelected = [this] (int i) { showPage (i); };
     footer.onInfo = [this] { about.setVisible (true); about.toFront (false); };
 
@@ -48,6 +53,8 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
     setConstrainer (&constrainer);
     setResizable (true, true);
     setSize (juce::jlimit (896, 3840, proc.editorWidth.load()), juce::jlimit (504, 2160, proc.editorHeight.load()));
+    if (proc.soloMeter.load() >= 0)
+        showSolo (proc.soloMeter.load());   // the project was saved showing one big meter
 
     lastTickMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz (30);
@@ -164,6 +171,33 @@ void PeaceMonitorEditor::showPage (int index)
     header.setCurrentTab (currentPage);
 }
 
+void PeaceMonitorEditor::showSolo (int kind)
+{
+    const bool on = kind >= 0;
+    if (on)
+    {
+        solo.setKind (kind);
+        about.setVisible (false);
+    }
+    proc.soloMeter = on ? solo.getKind() : -1;
+    canvas.setVisible (! on);
+    solo.setVisible (on);
+
+    if (on)
+    {
+        const int grp = solo.getGroup();
+        constrainer.setSizeLimits (180, 520, 1400, 2160);
+        setSize (juce::jlimit (180, 1400, proc.soloW[grp].load()), juce::jlimit (520, 2160, proc.soloH[grp].load()));
+    }
+    else
+    {
+        constrainer.setSizeLimits (896, 504, 3840, 2160);
+        setSize (juce::jlimit (896, 3840, proc.editorWidth.load()), juce::jlimit (504, 2160, proc.editorHeight.load()));
+    }
+    resized();
+    repaint();
+}
+
 void PeaceMonitorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (theme::background);
@@ -171,6 +205,17 @@ void PeaceMonitorEditor::paint (juce::Graphics& g)
 
 void PeaceMonitorEditor::resized()
 {
+    if (solo.isVisible())
+    {
+        // Single big meter: designed 232 wide (like bx_meter), scaled uniformly; taller windows
+        // simply get a taller meter.
+        const float s = juce::jmin ((float) getWidth() / (float) solo.getDesignWidth(), (float) getHeight() / 600.0f);
+        solo.setBounds (0, 0, juce::roundToInt ((float) getWidth() / s), juce::roundToInt ((float) getHeight() / s));
+        solo.setTransform (juce::AffineTransform::scale (s));
+        proc.soloW[solo.getGroup()] = getWidth();
+        proc.soloH[solo.getGroup()] = getHeight();
+        return;
+    }
     // Uniform scale (nothing gets distorted); the design canvas grows in the other direction.
     const float scale = juce::jmin ((float) getWidth() / (float) theme::baseWidth, (float) getHeight() / (float) theme::baseHeight);
     const int W = juce::jmax (theme::baseWidth, juce::roundToInt ((float) getWidth() / scale));
@@ -190,6 +235,11 @@ void PeaceMonitorEditor::resized()
 void PeaceMonitorEditor::tick (double dt)
 {
     hub.update (dt);
+    if (solo.isVisible())
+    {
+        solo.animate();
+        return;
+    }
     pages[(size_t) currentPage]->animate();
     footer.repaint();
 }
@@ -220,4 +270,5 @@ void PeaceMonitorEditor::refreshLanguage()
     seenLanguageChange = lang::changeCount().load();
     settingsPage.setLanguage (lang::isSpanish() ? 1 : 0);
     canvas.repaint();
+    solo.repaint();
 }

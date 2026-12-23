@@ -66,6 +66,9 @@ public:
     /** RMS of a channel in the selected calibration (dBFS). */
     float rmsDb (int c) const noexcept { const float v = readings.rmsDb[(size_t) c].load(); return v > -149.f ? v + getRmsOffset() : v; }
     float rmsStereoDb() const noexcept { const float v = readings.rmsStereoDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
+    /** Highest stereo RMS since the last reset, in the selected calibration (-150 = none yet). */
+    float rmsStereoMaxDb() const noexcept { return rmsStereoMaxRaw > -149.f ? rmsStereoMaxRaw + getRmsOffset() : -150.f; }
+    float rmsStereoMaxRaw = -150.f;
     float midRmsDb() const noexcept { const float v = readings.midRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
     float sideRmsDb() const noexcept { const float v = readings.sideRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
 
@@ -79,6 +82,11 @@ public:
 
     /** Dynamic (crest factor) per channel: peak minus AES17 RMS, in dB (sine = 0). */
     float dynamic[2] { 0.f, 0.f };
+    /** Top of the floating dynamic band (smoothed peak, dBFS); the band goes down by dynamic[c]. */
+    float dynTop[2] { -150.f, -150.f };
+    /** False in silence / dither / noise floor (RMS below dynamicGateDb): no band, readout "--". */
+    bool dynActive[2] { false, false };
+    static constexpr float dynamicGateDb = -60.0f;
 
     /** Correlation smoothed for display (~350 ms), used by the correlation bars. */
     float corrSmooth = 0.f, widthSmooth = 0.f;
@@ -92,6 +100,7 @@ public:
     {
         float momentary = -150.f, shortTerm = -150.f, integrated = -150.f;
         float rmsStereo = -150.f, rmsL = -150.f, rmsR = -150.f, dynL = 0.f, dynR = 0.f;
+        bool dynOnL = false, dynOnR = false;
         float corr = 0.f, width = 0.f, mid = -150.f, side = -150.f, balance = 0.f;
         float band[4] { 0.f, 0.f, 0.f, 0.f };
     } display;

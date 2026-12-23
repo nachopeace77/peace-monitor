@@ -50,9 +50,12 @@ void AnalysisHub::clearAll()
     std::fill (longTerm.begin(), longTerm.end(), 1.0e-15f);
     longTermWeight = 0.0;
     rmsLufsSum = rmsLufsWeight = 0.0;
+    rmsStereoMaxRaw = -150.f;
     for (auto& b : peak) b = {};
     for (auto& b : truePeak) b = {};
     dynamic[0] = dynamic[1] = 0.f;
+    dynTop[0] = dynTop[1] = -150.f;
+    dynActive[0] = dynActive[1] = false;
     corrSmooth = widthSmooth = 0.f;
     for (auto& v : bandSmooth) v = 0.f;
     balanceSmooth = 0.f;
@@ -148,6 +151,8 @@ void AnalysisHub::updateDisplay (double dt)
     display.rmsR = rmsDb (1);
     display.dynL = dynamic[0];
     display.dynR = dynamic[1];
+    display.dynOnL = dynActive[0];
+    display.dynOnR = dynActive[1];
     display.corr = corrSmooth;
     display.width = widthSmooth;
     display.mid = midRmsDb();
@@ -299,14 +304,27 @@ void AnalysisHub::updateBars (double dt)
         }
     };
 
+    {
+        const float rs = readings.rmsStereoDb.load();   // max RMS (music only, not the noise floor)
+        if (rs > -60.f) rmsStereoMaxRaw = juce::jmax (rmsStereoMaxRaw, rs);
+    }
     for (int c = 0; c < 2; ++c)
     {
         updateBar (peak[c], readings.peakPending[(size_t) c].exchange (0.0f), readings.peakMax[(size_t) c].load());
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 
-        // Dynamic = peak - RMS (AES17 referenced, so a sine reads 0 dB), lightly smoothed
+        // Dynamic = peak - RMS (AES17 referenced, so a sine reads 0 dB), lightly smoothed.
+        // Like bx_meter the band floats: its top follows the peak level and its bottom the RMS.
+        // Below dynamicGateDb (silence, dither, noise floor) there is no music to judge: no band.
         const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
-        const float target = (peak[c].level > -100.f && rmsAes > -100.f) ? juce::jmax (0.0f, peak[c].level - rmsAes) : 0.0f;
-        dynamic[c] += (float) (1.0 - std::exp (-dt / 0.12)) * (target - dynamic[c]);
+        const bool active = peak[c].level > -100.f && rmsAes > dynamicGateDb;
+        const float target = active ? juce::jmax (0.0f, peak[c].level - rmsAes) : 0.0f;
+        const float k = (float) (1.0 - std::exp (-dt / 0.12));
+        dynamic[c] += k * (target - dynamic[c]);
+        if (active)
+            dynTop[c] = dynTop[c] < -99.f ? peak[c].level : dynTop[c] + k * (peak[c].level - dynTop[c]);
+        else
+            dynTop[c] = juce::jmax (-150.f, dynTop[c] - fall * 2.0f);   // slides away, then hides
+        dynActive[c] = active;
     }
 }

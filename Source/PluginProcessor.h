@@ -27,6 +27,7 @@ namespace ParamIDs
     inline constexpr const char* numRefresh    = "numRefresh";
     inline constexpr const char* corrMode      = "corrMode";
     inline constexpr const char* rmsTarget     = "rmsTarget";
+    inline constexpr const char* rmsScale      = "rmsScale";
 }
 
 class PeaceMonitorProcessor final : public juce::AudioProcessor
@@ -79,6 +80,17 @@ public:
     std::atomic<int> lastPage { 0 };
     /** What the two switchable panels of the main page show (see SwitchableSlot::View). */
     std::atomic<int> slotA { 0 }, slotB { 1 };
+    /** Single big meter window shown instead of the full view (-1 = full view, else a meter kind).
+        Window size per family: 0 = LUFS (three meters), 1 = RMS, 2 = True Peak. */
+    std::atomic<int> soloMeter { -1 };
+    std::atomic<int> soloW[3] { 340, 232, 232 }, soloH[3] { 800, 800, 800 };
+    /** Scale (false = 0 to -24, true = 0 to -48) and guide line on/off of the LUFS and True Peak meters
+        (the RMS scale is the "RMS Meter Scale" parameter). */
+    std::atomic<bool> lufsScale48 { false }, tpScale48 { false }, lufsTargetLine { true }, tpLimitLine { true };
+    /** Dynamic band: floating between peak and RMS (like bx_meter "Float"), or anchored at 0 dB. */
+    std::atomic<bool> dynFloat { true };
+    /** Gold RMS target line inside the RMS meter (on / off). */
+    std::atomic<bool> rmsTargetLine { true };
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

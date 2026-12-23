@@ -15,6 +15,8 @@ struct TestMix
     std::mt19937 rng { 7 };
     std::normal_distribution<float> noise { 0.0f, 1.0f };
     float pinkL[3] {}, pinkR[3] {}, hpL = 0, hpR = 0, lastNL = 0, lastNR = 0;
+    float gain = 1.0f, kickGain = 1.0f;   // used by the video render to make the mix breathe
+    bool ditherOnly = false;              // transport stopped: only dither noise (about -80 dB RMS)
 
     float pink (float* s, float w)
     {
@@ -27,6 +29,12 @@ struct TestMix
     void next (float& l, float& r)
     {
         const double t = (double) n++ / fs;
+        if (ditherOnly)
+        {
+            l = noise (rng) * 7.0e-5f;
+            r = noise (rng) * 7.0e-5f;
+            return;
+        }
         const double twoPi = juce::MathConstants<double>::twoPi;
 
         // kick: pitch sweep every 0.5 s
@@ -60,8 +68,8 @@ struct TestMix
         const float airL = pink (pinkL, noise (rng)) * 0.05f;
         const float airR = pink (pinkR, noise (rng)) * 0.05f;
 
-        l = kick + bass + padL + hatL + airL;
-        r = kick + bass + padR + hatR * 0.7f + airR;
+        l = (kick * kickGain + bass + padL + hatL + airL) * gain;
+        r = (kick * kickGain + bass + padR + hatR * 0.7f + airR) * gain;
         const float drive = 1.6f;   // gentle "mastering" saturation
         l = std::tanh (l * drive) * 0.86f;
         r = std::tanh (r * drive) * 0.86f;
@@ -166,6 +174,156 @@ int main (int argc, char** argv)
         juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_menu.png"));
         os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
+    }
+
+    // Single big meter views (PEACE_SOLO=1): integrated, short-term, momentary and RMS.
+    if (std::getenv ("PEACE_SOLO") != nullptr)
+    {
+        const char* soloNames[] = { "lufs", "rms", "truepeak" };
+        const int soloKinds[] = { 0, 3, 4 };
+        for (int k = 0; k < 3; ++k)
+        {
+            editor->showSolo (soloKinds[k]);
+            run (0.4);
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile (juce::String ("peace_monitor_solo_") + soloNames[k] + ".png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        editor->showSolo (-1);
+    }
+
+    // Video frames (PEACE_VIDEO=1): main page and the single RMS meter while the music changes,
+    // stops (dither only) and starts again. Frames: video_main_NNNN.png / video_solo_NNNN.png
+    if (std::getenv ("PEACE_VIDEO") != nullptr)
+    {
+        auto film = [&] (const juce::String& prefix, bool soloView)
+        {
+            editor->showSolo (soloView ? 3 : -1);
+            editor->showPage (0);
+            const int fps = 30, frames = fps * 12;
+            for (int f = 0; f < frames; ++f)
+            {
+                const double t = (double) f / fps;
+                mix.ditherOnly = t >= 6.0 && t < 8.5;                        // "stop" for 2.5 s
+                mix.gain = (float) (0.55 + 0.45 * (0.5 + 0.5 * std::sin (t * 1.7)));   // verse / chorus swell
+                mix.kickGain = (float) (0.6 + 0.8 * (0.5 + 0.5 * std::sin (t * 4.3 + 1.0)));
+                run (1.0 / fps);
+                auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream os (outDir.getChildFile (prefix + juce::String (f).paddedLeft ('0', 4) + ".png"));
+                os.setPosition (0); os.truncate();
+                juce::PNGImageFormat().writeImageToStream (img, os);
+            }
+        };
+        film ("video_main_", false);
+        film ("video_solo_", true);
+        editor->showSolo (-1);
+        mix.ditherOnly = false; mix.gain = 1.0f; mix.kickGain = 1.0f;
+    }
+
+    // Toggle demo (PEACE_TOGGLE=1): full view -> RMS alone (bx_meter size) -> full view again.
+    // Frames toggle_NNNN.png at the real window size of each moment.
+    if (std::getenv ("PEACE_TOGGLE") != nullptr)
+    {
+        const int fps = 30, frames = fps * 12;
+        for (int f = 0; f < frames; ++f)
+        {
+            const double t = (double) f / fps;
+            // LUFS window (2 s - 5 s), back, then True Peak window (7 s - 10 s), back
+            if (f == fps * 2)     editor->showSolo (0);
+            if (f == fps * 5)     editor->showSolo (-1);
+            if (f == fps * 7)     editor->showSolo (4);
+            if (f == fps * 10)    editor->showSolo (-1);
+            mix.gain = (float) (0.55 + 0.45 * (0.5 + 0.5 * std::sin (t * 1.7)));
+            mix.kickGain = (float) (0.6 + 0.8 * (0.5 + 0.5 * std::sin (t * 4.3 + 1.0)));
+            run (1.0 / fps);
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile ("toggle_" + juce::String (f).paddedLeft ('0', 4) + ".png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        mix.gain = 1.0f; mix.kickGain = 1.0f; mix.ditherOnly = false;
+    }
+
+    // Big RMS with Float off (PEACE_FLOAT_OFF=1)
+    if (std::getenv ("PEACE_FLOAT_OFF") != nullptr)
+    {
+        proc.dynFloat = false;
+        proc.rmsTargetLine = false;
+        editor->showSolo (3);
+        run (0.5);
+        auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_solo_rms_float_off.png"));
+        os.setPosition (0); os.truncate();
+        juce::PNGImageFormat().writeImageToStream (img, os);
+        editor->showSolo (-1);
+        proc.dynFloat = true;
+        proc.rmsTargetLine = true;
+    }
+
+    // RMS scale 0 to -48 (PEACE_RMS48=1): big RMS and the main page
+    if (std::getenv ("PEACE_RMS48") != nullptr)
+    {
+        auto* p = proc.getState().getParameter (ParamIDs::rmsScale);
+        p->setValueNotifyingHost (1.0f);
+        editor->showSolo (3);
+        run (0.5);
+        {
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_solo_rms_48.png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        editor->showSolo (-1);
+        editor->showPage (0);
+        run (0.3);
+        {
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile ("peace_monitor_main_rms48.png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        p->setValueNotifyingHost (0.0f);
+    }
+
+    // Icon check (PEACE_ICONS=1): press each meter's little window icon, report what opened,
+    // capture it, then press the "back" icon.
+    if (std::getenv ("PEACE_ICONS") != nullptr)
+    {
+        const char* names[] = { "integrated", "shortterm", "momentary", "rms", "truepeak" };
+        for (int k = 0; k < 5; ++k)
+        {
+            editor->showSolo (-1);
+            editor->showPage (0);
+            run (0.2);
+            const bool clicked = editor->debugClickMeterIcon (k);
+            run (0.3);
+            std::printf ("icon %-10s clicked=%d -> window kind %d, size %dx%d\n", names[k], (int) clicked,
+                         editor->debugSoloKind(), editor->getWidth(), editor->getHeight());
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile (juce::String ("icon_") + names[k] + ".png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        editor->showSolo (-1);
+        std::printf ("back -> window kind %d, size %dx%d\n", editor->debugSoloKind(), editor->getWidth(), editor->getHeight());
+    }
+
+    // All gold target / limit lines off (PEACE_NOLINES=1): main page + settings
+    if (std::getenv ("PEACE_NOLINES") != nullptr)
+    {
+        proc.lufsTargetLine = false; proc.rmsTargetLine = false; proc.tpLimitLine = false;
+        for (int pg : { 0, 4 })
+        {
+            editor->showPage (pg);
+            run (0.3);
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (outDir.getChildFile (pg == 0 ? "nolines_main.png" : "nolines_settings.png"));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        }
+        proc.lufsTargetLine = true; proc.rmsTargetLine = true; proc.tpLimitLine = true;
+        editor->showPage (0);
     }
 
     auto& rd = proc.getReadings();

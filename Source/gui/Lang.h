@@ -191,6 +191,20 @@ inline constexpr Entry kTable[] = {
     { "Mono Monitoring", "Monitoreo en mono" },
     { "RMS Calibration", "Calibraci\303\263n RMS" },
     { "Correlation Mode", "Modo de correlaci\303\263n" },
+    { "RMS Meter Scale", "Escala del medidor RMS" },
+    { "Target Lines", "L\303\255neas de objetivo" },
+    { "Shows or hides the gold target / limit line of every meter (LUFS, RMS and True Peak)", "Muestra u oculta la l\303\255nea dorada de objetivo / l\303\255mite de todos los medidores (LUFS, RMS y True Peak)" },
+    { "Meter scale: 0 to -24 dB or 0 to -48 dB", "Escala del medidor: 0 a -24 dB o 0 a -48 dB" },
+    { "Target: shows or hides the gold target line inside the meter", "Target: muestra u oculta la l\303\255nea dorada del objetivo dentro del medidor" },
+    { "Limit: shows or hides the gold true peak limit line inside the meter", "Limit: muestra u oculta la l\303\255nea dorada del l\303\255mite de true peak dentro del medidor" },
+    { "Hold: peak markers hold the maximum until Reset. Off: they fall back after 2 s", "Hold: las marcas de pico retienen el m\303\241ximo hasta reiniciar. Apagado: bajan despu\303\251s de 2 s" },
+    { "INT", "INT" },
+    { "SHORT", "CORTO" },
+    { "MOM", "MOM" },
+    { "Float: the dynamic band floats between peak and RMS. Off: it hangs from 0 dB", "Float: la franja de din\303\241mica flota entre el pico y el RMS. Apagado: cuelga desde 0 dB" },
+    { "0 to -24 dB", "0 a -24 dB" },
+    { "0 to -48 dB", "0 a -48 dB" },
+    { "RMS meter scale: 0 to -24 dB or 0 to -48 dB", "Escala del medidor RMS: 0 a -24 dB o 0 a -48 dB" },
     { "Loudness: ITU-R BS.1770-4 K-weighting and gating, EBU R128 momentary (400 ms), short-term (3 s), "
       "integrated and loudness range (EBU Tech 3342).\n"
       "Peaks: sample peak and true peak (4x oversampling up to 48 kHz, 2x up to 96 kHz).\n"
@@ -221,6 +235,10 @@ inline constexpr Entry kTable[] = {
     { "Last over at", "\303\232ltimo exceso en" },
     { "Time analysed", "Tiempo analizado" },
     // ---- tutorial
+    { "Show only this meter (large)", "Mostrar solo este medidor (grande)" },
+    { "Back to the full view", "Volver a la vista completa" },
+    { "FULL VIEW", "VISTA COMPLETA" },
+    { "RESET", "REINICIAR" },
     { "Show in this panel", "Mostrar en este panel" },
     { "Click to choose what this panel shows", "Haz clic para elegir qu\303\251 muestra este panel" },
     { "Panels you can switch", "Paneles intercambiables" },

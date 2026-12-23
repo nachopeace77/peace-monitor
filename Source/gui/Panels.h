@@ -121,6 +121,40 @@ public:
 };
 
 //==============================================================================
+/** Single big meter (like bx_meter's window): one LUFS or RMS meter filling the whole plugin
+    window, with a button back to the full view. Designed at soloDesignWidth and scaled. */
+class SoloMeterView final : public juce::Component
+{
+public:
+    explicit SoloMeterView (AnalysisHub&);
+    void setKind (int kind);              // LevelMeterPanel::Kind as int (any LUFS kind opens the LUFS window)
+    int getKind() const noexcept { return currentKind; }
+    /** 0 = LUFS window (three meters), 1 = RMS, 2 = True Peak. */
+    static int groupOf (int kind) noexcept { return kind <= 2 ? 0 : (kind == 3 ? 1 : 2); }
+    int getGroup() const noexcept { return groupOf (currentKind); }
+    /** Width the window is designed at (it is scaled to the real window size). */
+    int getDesignWidth() const noexcept { return getGroup() == 0 ? 340 : 232; }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void animate() { if (meter != nullptr) meter->repaint(); }
+
+    std::function<void()> onBack;
+
+private:
+    LevelMeterPanel::ExpandButton backIcon;   // same little window icon, top right in line with the logo
+
+    struct CompactReset final : public juce::Button
+    {
+        CompactReset() : juce::Button ("Reset") { setTooltip ("Clears all loudness, peak, correlation and tonal measurements"); }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    } resetButton;
+
+    AnalysisHub& hub;
+    std::unique_ptr<LevelMeterPanel> meter;
+    int currentKind = -1;
+};
+
+//==============================================================================
 /** A main-page panel whose content the user chooses from its title (Tonal Balance, Monitor
     Control, Loudness History, Punch & Dynamics or Peaks & Clips). Saved with the project. */
 class SwitchableSlot final : public juce::Component
@@ -203,8 +237,15 @@ public:
     void animate() override;
     /** Position of a part of the page for the tutorial (TutorialOverlay::Target). */
     juce::Rectangle<int> tourArea (int target) const;
+    /** Called with a LevelMeterPanel::Kind when a meter's "show only this meter" button is clicked. */
+    std::function<void (int)> onShowSolo;
    #if PEACE_SNAPSHOT
     void debugShowSlotMenu (int slot) { (slot == 0 ? slotA : slotB).debugShowMenu (this); }
+    bool debugClickMeterIcon (int kind)
+    {
+        LevelMeterPanel* m[] = { &integrated, &shortTerm, &momentary, &rms, &truePeak };
+        return m[juce::jlimit (0, 4, kind)]->debugClickExpand();
+    }
    #endif
 
 private:
@@ -268,15 +309,16 @@ public:
     explicit SettingsPage (PeaceMonitorProcessor&);
     void resized() override;
     void paint (juce::Graphics& g) override { g.fillAll (theme::background); }
-    void animate() override {}
+    void animate() override;
 
 private:
     PeaceMonitorProcessor& proc;
+    juce::ToggleButton guideLines { "Gold target / limit lines" };   // all meters at once
     ControlsPanel crossovers { "4-Band Correlation Crossovers" }, loudness { "Loudness Targets" },
                   spectrum { "Spectrum & Tonal Balance" }, stereo { "Stereo & Monitoring" };
     juce::Slider x1, x2, x3, customLufs, customTp, slope, corrAlert;
     juce::TextButton defaultsButton { "Restore Default Crossovers" };
-    juce::ComboBox platform, genre, mode, speed, smoothing, rmsMode, numRefresh, corrMode;
+    juce::ComboBox platform, genre, mode, speed, smoothing, rmsMode, numRefresh, corrMode, rmsScale;
     juce::ToggleButton autoReset { "Reset on playback start" }, autoGain { "Vectorscope auto gain" },
                        peakHold { "Peak hold" }, mono { "Mono monitoring" };
     juce::OwnedArray<SliderAttachment> sliderAtts;

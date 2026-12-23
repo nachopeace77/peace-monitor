@@ -29,23 +29,99 @@ class LevelMeterPanel final : public HubView
 public:
     enum class Kind { integrated, shortTerm, momentary, rms, truePeak };
 
-    LevelMeterPanel (AnalysisHub& h, Kind k)
-        : HubView (h), kind (k),
-          // All meters are zoomed like bx_meter: 0 to -24 dB, a mark every 3 dB.
-          scaleBottom (-24.0f), scaleStep (3) {}
+    LevelMeterPanel (AnalysisHub& h, Kind k);
     void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+    Kind getKind() const noexcept { return kind; }
+
+    /** Large mode: the single-meter window (bx_meter style). A LUFS kind shows all three LUFS meters. */
+    void setLarge (bool shouldBeLarge);
+
+    /** Called when the small button at the top right is clicked ("show only this meter"). */
+    void setOnExpand (std::function<void (Kind)> f) { onExpand = std::move (f); updateExpandButton(); }
+   #if PEACE_SNAPSHOT
+    /** Screenshot tool: presses the little window icon exactly like a mouse click would. */
+    bool debugClickExpand() { if (! expandButton.isVisible() || ! expandButton.onClick) return false; expandButton.onClick(); return true; }
+   #endif
 
     const float scaleTop = 0.0f;
 
+    /** The little window icon (pop out / back to the full view). */
+    struct ExpandButton final : public juce::Button
+    {
+        ExpandButton() : juce::Button ("Show only this meter")
+        {
+            setTooltip ("Show only this meter (large)");
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    };
+
+    /** Small check box + label (Float, Target, Limit, Hold), drawn centred as one block. */
+    struct CheckButton final : public juce::Button
+    {
+        CheckButton (const juce::String& label, const juce::String& tip, float fontSize = 12.0f)
+            : juce::Button (label), size (fontSize)
+        {
+            setTooltip (tip);
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        std::function<bool()> isOn;
+        float size;
+    };
+
+    /** "-24" / "-48" scale buttons of the big windows. */
+    struct ScaleButton final : public juce::Button
+    {
+        ScaleButton (LevelMeterPanel& p, bool isDeep) : juce::Button (isDeep ? "-48" : "-24"), owner (p), deep (isDeep)
+        {
+            setTooltip ("Meter scale: 0 to -24 dB or 0 to -48 dB");
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        LevelMeterPanel& owner;
+        const bool deep;
+    };
+
 private:
+    bool isLufs() const noexcept { return kind == Kind::integrated || kind == Kind::shortTerm || kind == Kind::momentary; }
+
+    // ---- settings of each family of meters (LUFS / RMS / True Peak)
+    bool scaleIs48() const;
+    void setScale48 (bool deep);
+    bool showGuideLine() const;     // RMS & LUFS: target line, True Peak: limit line
+    void toggleGuideLine();
+    void updateScale();
+
+    void paintLargeRms (juce::Graphics&);
+    void paintLargeLufs (juce::Graphics&);
+    void paintLargeTruePeak (juce::Graphics&);
+    void drawScale (juce::Graphics&, juce::Rectangle<float> scaleL, juce::Rectangle<float> scaleR, juce::Rectangle<float> bars, bool redMarks);
+    void drawValueBox (juce::Graphics&, juce::Rectangle<float> r, const juce::String& v, juce::Colour c, float fontSize = 13.0f);
+    void drawGuideLine (juce::Graphics&, float db, juce::Rectangle<float> from, juce::Rectangle<float> to);
+    float dynamicTop (int channel) const;
+    void updateExpandButton() { expandButton.setVisible (onExpand != nullptr && ! large); }
+
+    ExpandButton expandButton;
+    CheckButton floatButton { "Float", "Float: the dynamic band floats between peak and RMS. Off: it hangs from 0 dB", 12.5f };
+    CheckButton guideButton { "Target", "Target: shows or hides the gold target line inside the meter", 11.5f };
+    CheckButton holdButton { "Hold", "Hold: peak markers hold the maximum until Reset. Off: they fall back after 2 s", 12.5f };
+    ScaleButton scale24Button { *this, false }, scale48Button { *this, true };
+    std::function<void (Kind)> onExpand;
+    bool large = false;
+    juce::Rectangle<float> resetArea;   // big windows: clicking the number boxes resets the analysis
+
     void drawBar (juce::Graphics&, juce::Rectangle<float> r, float level, float hold, float accentFrom, bool silverOnly, juce::Colour accent);
-    void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float dynamicDb);
+    void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float topDb, float dynamicDb);
     /** Dynamic columns use their own scale: 0 to dynamicRangeDb over the upper part of the meter. */
     static constexpr float dynamicRangeDb = 12.0f, dynamicScaleFraction = 0.62f;
-    static float dynamicY (juce::Rectangle<float> r, float dynamicDb);
+    static float dynamicY (juce::Rectangle<float> r, float dbBelowZero);
     Kind kind;
-    const float scaleBottom;
-    const int scaleStep;
+    float scaleBottom = -24.0f;   // follows the family's scale setting (-24 or -48)
+    int scaleStep = 3;
 };
 
 //==============================================================================
@@ -134,9 +210,9 @@ namespace viewhelpers
 {
     float tonalTargetAt (int genre, float f, float* toleranceOut = nullptr);
     juce::String bandName (int b);
-    void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold);
+    void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill = false);
     /** L/R balance bar, +/-12 dB (positive = left louder, drawn towards L). */
-    void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb);
+    void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb, bool endLetters = true);
 }
 
 //==============================================================================

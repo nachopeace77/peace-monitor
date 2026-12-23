@@ -98,7 +98,7 @@ juce::String bandName (int b)
     return tr (n[juce::jlimit (0, 3, b)]);
 }
 
-void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold)
+void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill)
 {
     g.setColour (well);
     g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
@@ -112,6 +112,13 @@ void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float valu
     const bool isAlert = value < alertThreshold;
     if (isAlert)
         g.setColour (alert.withAlpha (0.85f));
+    else if (goldFill)
+    {
+        // gold gradient, same family as the dynamic band: darker at the centre, light at the value
+        juce::ColourGradient gg (goldDark.withAlpha (0.75f), x0, 0, goldLight, xv, 0, false);
+        gg.addColour (0.6, gold);
+        if (std::abs (xv - x0) < 1.0f) g.setColour (gold); else g.setGradientFill (gg);
+    }
     else
         g.setGradientFill (juce::ColourGradient (silver.withAlpha (0.35f), x0, 0, juce::Colour (0xffe9e9ec), r.getRight(), 0, false));
     g.fillRoundedRectangle (fill, 2.0f);
@@ -124,7 +131,7 @@ void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float valu
     g.fillRect (x0 - 0.5f, r.getY() - 2.0f, 1.0f, r.getHeight() + 4.0f);
 
     // value cursor
-    g.setColour (isAlert ? alert : text);
+    g.setColour (isAlert ? alert : (goldFill ? juce::Colour (0xfff6dc9a) : text));
     g.fillRect (xv - 1.0f, r.getY() - 1.0f, 2.0f, r.getHeight() + 2.0f);
 
     // minimum (since reset)
@@ -137,14 +144,17 @@ void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float valu
         g.fillPath (tri);
     }
 }
-void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> area, float balanceDb)
+void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> area, float balanceDb, bool endLetters)
 {
-    // "L" and "R" at the ends, like a classic balance meter
-    g.setFont (medium (11.0f, 0.05f));
-    g.setColour (dim);
-    g.drawText ("L", area.removeFromLeft (12.0f), juce::Justification::centredLeft, false);
-    g.drawText ("R", area.removeFromRight (12.0f), juce::Justification::centredRight, false);
-    auto r = area.reduced (2.0f, 1.0f);
+    // "L" and "R" at the ends, like a classic balance meter (the big RMS view labels it above instead)
+    if (endLetters)
+    {
+        g.setFont (medium (11.0f, 0.05f));
+        g.setColour (dim);
+        g.drawText ("L", area.removeFromLeft (12.0f), juce::Justification::centredLeft, false);
+        g.drawText ("R", area.removeFromRight (12.0f), juce::Justification::centredRight, false);
+    }
+    auto r = area.reduced (endLetters ? 2.0f : 0.0f, 1.0f);
 
     g.setColour (well);
     g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
@@ -208,34 +218,553 @@ void LevelMeterPanel::drawBar (juce::Graphics& g, juce::Rectangle<float> r, floa
     }
 }
 
-void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float dynamicDb)
+void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float topDb, float dynamicDb)
 {
-    // Dynamic (peak - RMS) drawn like bx_meter: a wide column that fills down from 0 to the
-    // dynamic value on its own short scale (0 to -12 dB over the upper part of the meter).
+    // Dynamic (peak - RMS) drawn like bx_meter: a band that floats on its own zoomed scale
+    // (0 to -12 dB over the upper part of the meter). Its top follows the peak level and its
+    // length is the dynamic, so the bottom sits at the RMS. Silence / dither: nothing drawn.
     g.setColour (well);
     g.fillRect (r);
     g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.drawRect (r, 1.0f);
 
-    const float yEnd = dynamicY (r, dynamicDb);
-    if (yEnd <= r.getY() + 1.0f) return;
-    auto col = r.reduced (1.0f).withBottom (yEnd);
+    if (topDb < -99.f) return;
+    const auto inner = r.reduced (1.0f);
+    const float yTop = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, -topDb));
+    const float yEnd = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, -topDb + juce::jmax (0.0f, dynamicDb)));
+    if (yEnd - yTop < 1.0f) return;
+    auto col = juce::Rectangle<float>::leftTopRightBottom (inner.getX(), yTop, inner.getRight(), yEnd);
     g.setGradientFill (juce::ColourGradient (goldLight, 0, col.getY(), gold, 0, col.getBottom(), false));
     g.fillRect (col);
     g.setColour (juce::Colours::white.withAlpha (0.35f));
     g.fillRect (col.getX(), col.getY(), 1.0f, col.getHeight());           // soft highlight on the left edge
+    g.setColour (juce::Colour (0xfff6dc9a));
+    g.fillRect (col.getX(), col.getY(), col.getWidth(), 1.5f);            // peak edge
     g.setColour (goldDark);
-    g.fillRect (col.getX(), col.getBottom() - 1.5f, col.getWidth(), 1.5f);  // defined end
+    g.fillRect (col.getX(), col.getBottom() - 1.5f, col.getWidth(), 1.5f);  // RMS edge
 }
 
-float LevelMeterPanel::dynamicY (juce::Rectangle<float> r, float dynamicDb)
+float LevelMeterPanel::dynamicY (juce::Rectangle<float> r, float dbBelowZero)
 {
+    // Linear zoomed scale: 0 dB at the top, dynamicRangeDb at dynamicScaleFraction of the height,
+    // continuing at the same rate down to the bottom of the column.
     const float h = r.getHeight() * dynamicScaleFraction;
-    return r.getY() + h * juce::jlimit (0.0f, dynamicRangeDb, dynamicDb) / dynamicRangeDb;
+    return r.getY() + h * juce::jmax (0.0f, dbBelowZero) / dynamicRangeDb;
+}
+
+LevelMeterPanel::LevelMeterPanel (AnalysisHub& h, Kind k) : HubView (h), kind (k)
+{
+    // All meters are zoomed like bx_meter: 0 to -24 dB, a mark every 3 dB (or 0 to -48 dB).
+    addChildComponent (expandButton);
+    expandButton.onClick = [this] { if (onExpand) onExpand (kind); };
+
+    auto& proc = hub.processor;
+    addChildComponent (floatButton);
+    floatButton.isOn = [&proc] { return proc.dynFloat.load(); };
+    floatButton.onClick = [this, &proc] { proc.dynFloat = ! proc.dynFloat.load(); repaint(); };
+
+    addChildComponent (guideButton);
+    guideButton.isOn = [this] { return showGuideLine(); };
+    guideButton.onClick = [this] { toggleGuideLine(); repaint(); };
+
+    addChildComponent (holdButton);
+    holdButton.isOn = [this] { return param (ParamIDs::peakHold) > 0.5f; };
+    holdButton.onClick = [this]
+    {
+        if (auto* p = hub.processor.getState().getParameter (ParamIDs::peakHold))
+            p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
+        repaint();
+    };
+
+    for (auto* sb : { &scale24Button, &scale48Button })
+    {
+        addChildComponent (*sb);
+        sb->onClick = [this, sb] { setScale48 (sb->deep); repaint(); };
+    }
+}
+
+void LevelMeterPanel::setLarge (bool shouldBeLarge)
+{
+    large = shouldBeLarge;
+    setOpaque (! large);   // big window: drawn straight on the window surface, no panel frame
+    for (juce::Component* c : { (juce::Component*) &scale24Button, (juce::Component*) &scale48Button, (juce::Component*) &guideButton })
+        c->setVisible (large);
+    floatButton.setVisible (large && kind == Kind::rms);
+    holdButton.setVisible (large && kind == Kind::truePeak);
+    guideButton.setButtonText (kind == Kind::truePeak ? "Limit" : "Target");
+    guideButton.setTooltip (kind == Kind::truePeak ? "Limit: shows or hides the gold true peak limit line inside the meter"
+                                                   : "Target: shows or hides the gold target line inside the meter");
+    updateExpandButton();   // in the big window the "back" icon lives in the window header (SoloMeterView)
+    resized();
+    repaint();
+}
+
+//------------------------------------------------------------------------------ settings per family
+bool LevelMeterPanel::scaleIs48() const
+{
+    if (kind == Kind::rms)      return param (ParamIDs::rmsScale) > 0.5f;
+    if (kind == Kind::truePeak) return hub.processor.tpScale48.load();
+    return hub.processor.lufsScale48.load();
+}
+
+void LevelMeterPanel::setScale48 (bool deep)
+{
+    if (kind == Kind::rms)
+    {
+        if (auto* p = hub.processor.getState().getParameter (ParamIDs::rmsScale))
+            p->setValueNotifyingHost (deep ? 1.0f : 0.0f);
+    }
+    else if (kind == Kind::truePeak) hub.processor.tpScale48 = deep;
+    else                             hub.processor.lufsScale48 = deep;
+}
+
+bool LevelMeterPanel::showGuideLine() const
+{
+    if (kind == Kind::rms)      return hub.processor.rmsTargetLine.load();
+    if (kind == Kind::truePeak) return hub.processor.tpLimitLine.load();
+    return hub.processor.lufsTargetLine.load();
+}
+
+void LevelMeterPanel::toggleGuideLine()
+{
+    auto& p = hub.processor;
+    if (kind == Kind::rms)           p.rmsTargetLine = ! p.rmsTargetLine.load();
+    else if (kind == Kind::truePeak) p.tpLimitLine = ! p.tpLimitLine.load();
+    else                             p.lufsTargetLine = ! p.lufsTargetLine.load();
+}
+
+void LevelMeterPanel::updateScale()
+{
+    const bool deep = scaleIs48();
+    scaleBottom = deep ? -48.0f : -24.0f;
+    scaleStep = deep ? 6 : 3;
+}
+
+//------------------------------------------------------------------------------ layout / mouse
+void LevelMeterPanel::resized()
+{
+    expandButton.setBounds (getWidth() - 24, 6, 18, 18);
+    if (large)
+    {
+        // top row:  [-24]          [x] Target / Limit          [-48]
+        scale24Button.setBounds (4, 2, 40, 18);
+        scale48Button.setBounds (getWidth() - 44, 2, 40, 18);
+        guideButton.setBounds (getWidth() / 2 - 50, 1, 100, 20);
+        // bottom row (RMS / True Peak): same centre line as LEFT / RIGHT
+        floatButton.setBounds (getWidth() / 2 - 40, getHeight() - 30, 80, 26);
+        holdButton.setBounds (getWidth() / 2 - 40, getHeight() - 30, 80, 26);
+    }
+}
+
+void LevelMeterPanel::mouseUp (const juce::MouseEvent& e)
+{
+    // like bx_meter: clicking the number displays clears the held values
+    if (large && resetArea.contains (e.position))
+        hub.processor.requestReset();
+}
+
+//------------------------------------------------------------------------------ small parts
+void LevelMeterPanel::CheckButton::paintButton (juce::Graphics& g, bool over, bool)
+{
+    const bool on = isOn ? isOn() : getToggleState();
+    auto r = getLocalBounds().toFloat();
+    const auto f = medium (size, 0.04f);
+    const juce::String s = getButtonText();
+    const float tw = theme::textWidth (f, s), gapW = 6.0f, boxW = 13.0f;
+    const float x0 = r.getCentreX() - (boxW + gapW + tw) * 0.5f;   // box + gap + text, centred as one block
+    auto box = juce::Rectangle<float> (x0, r.getCentreY() - boxW * 0.5f, boxW, boxW);
+    g.setColour (well);
+    g.fillRoundedRectangle (box, 2.0f);
+    if (on)
+    {
+        g.setGradientFill (juce::ColourGradient (goldLight, 0, box.getY(), gold, 0, box.getBottom(), false));
+        g.fillRoundedRectangle (box.reduced (2.0f), 1.5f);
+    }
+    g.setColour (over ? goldLight : (on ? gold : borderHi));
+    g.drawRoundedRectangle (box, 2.0f, 1.0f);
+    g.setColour (on ? theme::text : silver);
+    g.setFont (f);
+    g.drawText (s, juce::Rectangle<float> (box.getRight() + gapW, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
+}
+
+void LevelMeterPanel::ScaleButton::paintButton (juce::Graphics& g, bool over, bool)
+{
+    const bool active = owner.scaleIs48() == deep;
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    if (active)
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3122), 0, r.getY(), juce::Colour (0xff221d14), 0, r.getBottom(), false));
+    else
+        g.setColour (juce::Colour (0xff0a0a0b));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (active ? gold.withAlpha (0.85f) : (over ? gold.withAlpha (0.6f) : borderHi));
+    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    g.setColour (active ? goldLight : (over ? silver : dim));
+    g.setFont (medium (11.5f, 0.04f));
+    g.drawText (getName(), r, juce::Justification::centred, false);
+}
+
+void LevelMeterPanel::drawValueBox (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& v, juce::Colour c, float fontSize)
+{
+    g.setColour (juce::Colour (0xff0a0a0b));
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (borderHi);
+    g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+    g.setColour (c);
+    g.setFont (medium (fontSize));
+    g.drawText (v, r, juce::Justification::centred, false);
+}
+
+void LevelMeterPanel::drawScale (juce::Graphics& g, juce::Rectangle<float> scaleL, juce::Rectangle<float> scaleR,
+                                 juce::Rectangle<float> bars, bool redMarks)
+{
+    const float w = scaleL.getWidth();
+    g.setFont (regular (large ? 12.0f : 11.0f));
+    for (int db = 0; db >= (int) scaleBottom; db -= scaleStep)
+    {
+        const float y = juce::jmap ((float) db, scaleTop, scaleBottom, bars.getY(), bars.getBottom());
+        g.setColour (redMarks && (db == -6 || db == -12) ? alert.withAlpha (0.85f) : dim);
+        g.drawText (juce::String (db), juce::Rectangle<float> (scaleL.getX() - 4.0f, y - 7.0f, w, 14.0f), juce::Justification::centredRight, false);
+        g.drawText (juce::String (db), juce::Rectangle<float> (scaleR.getX() + 4.0f, y - 7.0f, w, 14.0f), juce::Justification::centredLeft, false);
+        g.setColour (faint);
+        g.fillRect (scaleL.getRight() - 2.0f, y - 0.5f, 4.0f, 1.0f);
+        g.fillRect (scaleR.getX() - 2.0f, y - 0.5f, 4.0f, 1.0f);
+    }
+}
+
+void LevelMeterPanel::drawGuideLine (juce::Graphics& g, float db, juce::Rectangle<float> from, juce::Rectangle<float> to)
+{
+    // gold line from the first to the last bar, arrow on the right
+    if (db > scaleTop || db < scaleBottom) return;
+    const float y = juce::jmap (db, scaleTop, scaleBottom, from.getY(), from.getBottom());
+    g.setColour (gold);
+    g.fillRect (from.getX() - 5.0f, y - 0.75f, to.getRight() - from.getX() + 10.0f, 1.5f);
+    juce::Path tri;
+    tri.addTriangle (to.getRight() + 5.0f, y, to.getRight() + 10.0f, y - 4.0f, to.getRight() + 10.0f, y + 4.0f);
+    g.fillPath (tri);
+}
+
+void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
+{
+    // bx_meter layout:   PEAK [L]   DYNAMIC   [R] PEAK
+    //                    RMS  [L]  [dL] [dR]  [R] RMS
+    //                    L bar | scale | Dyn L | Dyn R | scale | R bar
+    //                    LEFT        [x] Float        RIGHT
+    auto b = getLocalBounds().toFloat().reduced (4.0f, 4.0f);
+    b.removeFromTop (22.0f);                              // scale switch (left) and the little window icon (right)
+
+    // ---- L/R balance, like bx_meter:   12L   BALANCE   12R  /  bar (positive = left louder)
+    {
+        auto head = b.removeFromTop (14.0f);
+        g.setFont (medium (11.0f, 0.04f));
+        g.setColour (dim);
+        g.drawText ("12L", head, juce::Justification::centredLeft, false);
+        g.drawText ("12R", head, juce::Justification::centredRight, false);
+        g.setColour (silver);
+        g.setFont (medium (10.5f, 0.08f));
+        g.drawText ("BALANCE", head, juce::Justification::centred, false);
+        b.removeFromTop (3.0f);
+        viewhelpers::drawBalanceBar (g, b.removeFromTop (12.0f).reduced (1.0f, 0.0f), hub.balanceSmooth, false);
+        b.removeFromTop (8.0f);
+    }
+
+    // ---- overall correlation, like bx_meter:   -1   CORRELATION   +1  /  bar
+    {
+        auto head = b.removeFromTop (14.0f);
+        g.setFont (medium (11.0f, 0.04f));
+        g.setColour (dim);
+        g.drawText ("-1", head, juce::Justification::centredLeft, false);
+        g.drawText ("+1", head, juce::Justification::centredRight, false);
+        g.setColour (silver);
+        g.setFont (medium (10.5f, 0.08f));
+        g.drawText ("CORRELATION", head, juce::Justification::centred, false);
+        b.removeFromTop (3.0f);
+        viewhelpers::drawCorrelationBar (g, b.removeFromTop (12.0f).reduced (1.0f, 0.0f), hub.corrSmooth,
+                                         hub.readings.minCorrelation.load(), param (ParamIDs::corrAlert), true);
+        b.removeFromTop (10.0f);
+    }
+    const float labW = 32.0f, boxW = juce::jmin (58.0f, (b.getWidth() - 2.0f * labW - 52.0f) * 0.5f);
+    const float rowH = 22.0f;
+
+    auto box = [&] (juce::Rectangle<float> r, const juce::String& v, juce::Colour c) { drawValueBox (g, r, v, c); };
+    resetArea = b.withHeight (rowH * 2.0f + 4.0f);
+    auto label = [&] (juce::Rectangle<float> r, const juce::String& s, juce::Justification j)
+    {
+        g.setColour (silver);
+        g.setFont (medium (11.0f, 0.06f));
+        g.drawText (s, r, j, false);
+    };
+    auto peakText = [] (float db) { return db > -99.f ? juce::String (db, 1) : juce::String ("-inf"); };
+
+    // ---- row 1: Peak
+    {
+        auto row = b.removeFromTop (rowH);
+        auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+        auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+        label (lL, "PEAK", juce::Justification::centredLeft);
+        label (lR, "PEAK", juce::Justification::centredRight);
+        const float pl = hub.peak[0].hold, pr = hub.peak[1].hold;
+        box (bL.reduced (1.0f, 0.0f), peakText (pl), pl > -0.1f ? alert : theme::text);
+        box (bR.reduced (1.0f, 0.0f), peakText (pr), pr > -0.1f ? alert : theme::text);
+        g.setColour (goldLight);
+        g.setFont (medium (10.5f, 0.06f));
+        g.drawText ("DYNAMIC", row.expanded (6.0f, 0.0f).translated (0.0f, 4.0f), juce::Justification::centred, false);
+    }
+    b.removeFromTop (4.0f);
+    // ---- row 2: Rms + Dynamic L/R
+    {
+        auto row = b.removeFromTop (rowH);
+        auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+        auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+        label (lL, "RMS", juce::Justification::centredLeft);
+        label (lR, "RMS", juce::Justification::centredRight);
+        box (bL.reduced (1.0f, 0.0f), formatLevel (hub.display.rmsL), theme::text);
+        box (bR.reduced (1.0f, 0.0f), formatLevel (hub.display.rmsR), theme::text);
+        auto dL = row.removeFromLeft (row.getWidth() * 0.5f).reduced (2.0f, 0.0f), dR = row.reduced (2.0f, 0.0f);
+        box (dL, hub.display.dynOnL ? juce::String (hub.display.dynL, 1) : juce::String ("--"), goldLight);
+        box (dR, hub.display.dynOnR ? juce::String (hub.display.dynR, 1) : juce::String ("--"), goldLight);
+    }
+
+    // ---- meters
+    b.removeFromTop (12.0f);
+    auto bottom = b.removeFromBottom (26.0f);
+    b.removeFromBottom (6.0f);
+    auto scaleL = b.removeFromLeft (26.0f), scaleR = b.removeFromRight (26.0f);
+    auto bars = b.reduced (3.0f, 0.0f);
+    drawScale (g, scaleL, scaleR, bars, true);   // -6 / -12 in red, like bx_meter
+
+    const float bw = 28.0f, dw = 18.0f, gap = 4.0f, lab = 18.0f;
+    auto group = bars.withSizeKeepingCentre (juce::jmin (bars.getWidth(), bw * 2.0f + gap * 2.0f + lab * 2.0f + dw * 2.0f + 3.0f), bars.getHeight());
+    auto lBar = group.removeFromLeft (bw);
+    auto rBar = group.removeFromRight (bw);
+    group.reduce (gap, 0.0f);
+    auto labL = group.removeFromLeft (lab), labR = group.removeFromRight (lab);
+    auto dLc = group.removeFromLeft (dw), dRc = group.removeFromRight (dw);
+    g.setFont (regular (11.0f));
+    for (int db = 0; db <= (int) dynamicRangeDb; db += 3)
+    {
+        const float y = dynamicY (dLc, (float) db);
+        const auto s = db == 0 ? juce::String ("0") : "-" + juce::String (db);
+        g.setColour (dim);
+        g.drawText (s, juce::Rectangle<float> (labL.getX() - 2.0f, y - 6.0f, labL.getWidth() + 1.0f, 12.0f), juce::Justification::centredRight, false);
+        g.drawText (s, juce::Rectangle<float> (labR.getX() + 1.0f, y - 6.0f, labR.getWidth() + 1.0f, 12.0f), juce::Justification::centredLeft, false);
+    }
+    drawBar (g, lBar, hub.rmsDb (0), hub.peak[0].hold, 6.0f, true, gold);
+    drawBar (g, rBar, hub.rmsDb (1), hub.peak[1].hold, 6.0f, true, gold);
+    drawDynamic (g, dLc, dynamicTop (0), hub.dynamic[0]);
+    drawDynamic (g, dRc, dynamicTop (1), hub.dynamic[1]);
+    if (showGuideLine())   // gold RMS target line, over both bars but not across the Dynamic columns
+    {
+        const float tdb = hub.processor.getRmsTarget();
+        if (tdb <= scaleTop && tdb >= scaleBottom)
+        {
+            const float y = juce::jmap (tdb, scaleTop, scaleBottom, lBar.getY(), lBar.getBottom());
+            g.setColour (gold);
+            g.fillRect (lBar.getX() - 5.0f, y - 0.75f, lBar.getWidth() + 5.0f, 1.5f);
+            g.fillRect (rBar.getX(), y - 0.75f, rBar.getWidth() + 5.0f, 1.5f);
+            juce::Path tri;
+            tri.addTriangle (rBar.getRight() + 5.0f, y, rBar.getRight() + 10.0f, y - 4.0f, rBar.getRight() + 10.0f, y + 4.0f);
+            g.fillPath (tri);
+        }
+    }
+
+    // ---- LEFT  [x] Float  RIGHT
+    g.setColour (silver);
+    g.setFont (medium (12.0f, 0.06f));
+    g.drawText ("LEFT", juce::Rectangle<float> (lBar.getCentreX() - 30.0f, bottom.getY(), 60.0f, bottom.getHeight()), juce::Justification::centred, false);
+    g.drawText ("RIGHT", juce::Rectangle<float> (rBar.getCentreX() - 30.0f, bottom.getY(), 60.0f, bottom.getHeight()), juce::Justification::centred, false);
+}
+
+void LevelMeterPanel::paintLargeLufs (juce::Graphics& g)
+{
+    // The three LUFS meters in one window:
+    //      INTEGRATED     SHORT-TERM     MOMENTARY
+    //       [ -11.1 ]      [ -10.8 ]      [ -9.6 ]
+    //       LRA 3.2 LU     MAX -5.5       MAX -4.7
+    //              TARGET -14.0 LUFS  ·  +2.9 LU
+    //   scale |  I bar  |  S bar  |  M bar | scale
+    //           INT        SHORT       MOM
+    auto& rd = hub.readings;
+    const float target = hub.processor.getTargetLufs();
+    auto b = getLocalBounds().toFloat().reduced (4.0f, 4.0f);
+    b.removeFromTop (24.0f);                     // -24 / Target / -48
+
+    const float side = 28.0f;                    // same width as the scales, so columns sit over the bars
+    auto block = b.withTrimmedLeft (side).withTrimmedRight (side);
+    resetArea = block.withHeight (62.0f);
+    const float colW = block.getWidth() / 3.0f;
+    const char* names[] = { "INTEGRATED", "SHORT-TERM", "MOMENTARY" };
+    const float values[] = { hub.display.integrated, hub.display.shortTerm, hub.display.momentary };
+    const juce::String infos[] = { "LRA  " + juce::String (rd.loudnessRange.load(), 1) + " LU",
+                                   tr ("MAX") + "  " + formatLevel (rd.maxShortTerm.load()),
+                                   tr ("MAX") + "  " + formatLevel (rd.maxMomentary.load()) };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto col = juce::Rectangle<float> (block.getX() + colW * (float) i, block.getY(), colW, 62.0f).reduced (3.0f, 0.0f);
+        g.setColour (silver);
+        g.setFont (medium (10.0f, 0.05f));
+        g.drawText (tr (names[i]), col.removeFromTop (14.0f).expanded (6.0f, 0.0f), juce::Justification::centred, false);
+        col.removeFromTop (2.0f);
+        drawValueBox (g, col.removeFromTop (26.0f), formatLevel (values[i]), theme::text, 16.0f);
+        col.removeFromTop (3.0f);
+        g.setColour (dim);
+        g.setFont (medium (10.5f, 0.03f));
+        g.drawText (infos[i], col.removeFromTop (14.0f).expanded (6.0f, 0.0f), juce::Justification::centred, false);
+    }
+    b.removeFromTop (66.0f);
+    {
+        const float i = hub.display.integrated;
+        const juce::String t = tr ("TARGET") + "  " + juce::String (target, 1) + " LUFS"
+                               + (i > -99.f ? "   " + juce::String (juce::CharPointer_UTF8 ("\xce\x94 ")) + formatSigned (i - target) + " LU" : juce::String());
+        g.setColour (goldLight);
+        g.setFont (medium (11.0f, 0.06f));
+        g.drawText (t, b.removeFromTop (16.0f), juce::Justification::centred, false);
+    }
+
+    // ---- meters
+    b.removeFromTop (12.0f);
+    auto bottom = b.removeFromBottom (22.0f);
+    b.removeFromBottom (6.0f);
+    auto scaleL = b.removeFromLeft (side), scaleR = b.removeFromRight (side);
+    auto bars = b.reduced (3.0f, 0.0f);
+    drawScale (g, scaleL, scaleR, bars, false);
+
+    const float gap = 16.0f, bw = juce::jmin (56.0f, (bars.getWidth() - 2.0f * gap - 8.0f) / 3.0f);
+    auto group = bars.withSizeKeepingCentre (bw * 3.0f + gap * 2.0f, bars.getHeight());
+    juce::Rectangle<float> bar[3];
+    for (int i = 0; i < 3; ++i) bar[i] = group.withX (group.getX() + (bw + gap) * (float) i).withWidth (bw);
+    drawBar (g, bar[0], rd.integrated.load(), -150.f, target, false, gold);
+    drawBar (g, bar[1], rd.shortTerm.load(), rd.maxShortTerm.load(), target, false, gold);
+    drawBar (g, bar[2], rd.momentary.load(), rd.maxMomentary.load(), target, false, gold);
+    if (showGuideLine()) drawGuideLine (g, target, bar[0], bar[2]);
+
+    const char* shortNames[] = { "INT", "SHORT", "MOM" };
+    g.setColour (silver);
+    g.setFont (medium (12.0f, 0.06f));
+    for (int i = 0; i < 3; ++i)
+        g.drawText (tr (shortNames[i]), juce::Rectangle<float> (bar[i].getCentreX() - 34.0f, bottom.getY(), 68.0f, bottom.getHeight()),
+                    juce::Justification::centred, false);
+}
+
+void LevelMeterPanel::paintLargeTruePeak (juce::Graphics& g)
+{
+    // Same layout as the big RMS:   TP  [L]   LIMIT   [R] TP
+    //                               SPK [L]  [-1.0]   [R] SPK
+    //                               scale | L bar | R bar | scale
+    //                               LEFT    [x] Hold    RIGHT
+    auto& rd = hub.readings;
+    const float limit = hub.processor.getTruePeakLimit();
+    auto b = getLocalBounds().toFloat().reduced (4.0f, 4.0f);
+    b.removeFromTop (24.0f);
+
+    const float labW = 32.0f, rowH = 22.0f;
+    const float boxW = juce::jmin (58.0f, (b.getWidth() - 2.0f * labW - 52.0f) * 0.5f);
+    auto label = [&] (juce::Rectangle<float> r, const juce::String& s, juce::Justification j)
+    {
+        g.setColour (silver);
+        g.setFont (medium (11.0f, 0.06f));
+        g.drawText (s, r, j, false);
+    };
+    auto dbText = [] (float db) { return db > -99.f ? juce::String (db, 1) : juce::String ("-inf"); };
+    resetArea = b.withHeight (rowH * 2.0f + 4.0f);
+    {
+        auto row = b.removeFromTop (rowH);
+        auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+        auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+        label (lL, "TP", juce::Justification::centredLeft);
+        label (lR, "TP", juce::Justification::centredRight);
+        const float tl = pm::gainToDb (rd.truePeakMax[0].load()), tr_ = pm::gainToDb (rd.truePeakMax[1].load());
+        drawValueBox (g, bL.reduced (1.0f, 0.0f), dbText (tl), tl > limit ? alert : theme::text);
+        drawValueBox (g, bR.reduced (1.0f, 0.0f), dbText (tr_), tr_ > limit ? alert : theme::text);
+        g.setColour (goldLight);
+        g.setFont (medium (10.5f, 0.06f));
+        g.drawText ("LIMIT", row.expanded (6.0f, 0.0f).translated (0.0f, 4.0f), juce::Justification::centred, false);
+    }
+    b.removeFromTop (4.0f);
+    {
+        auto row = b.removeFromTop (rowH);
+        auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+        auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+        label (lL, "SPK", juce::Justification::centredLeft);
+        label (lR, "SPK", juce::Justification::centredRight);
+        drawValueBox (g, bL.reduced (1.0f, 0.0f), dbText (pm::gainToDb (rd.peakMax[0].load())), theme::text);
+        drawValueBox (g, bR.reduced (1.0f, 0.0f), dbText (pm::gainToDb (rd.peakMax[1].load())), theme::text);
+        drawValueBox (g, row.reduced (2.0f, 0.0f), juce::String (limit, 1), goldLight);
+    }
+    b.removeFromTop (4.0f);
+    g.setColour (dim);
+    g.setFont (medium (10.0f, 0.06f));
+    g.drawText ("TRUE PEAK  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + juce::String (rd.truePeakFactor.load()) + "x OVERSAMPLING",
+                b.removeFromTop (14.0f), juce::Justification::centred, false);
+
+    // ---- meters
+    b.removeFromTop (10.0f);
+    auto bottom = b.removeFromBottom (26.0f);
+    b.removeFromBottom (6.0f);
+    auto scaleL = b.removeFromLeft (26.0f), scaleR = b.removeFromRight (26.0f);
+    auto bars = b.reduced (3.0f, 0.0f);
+    drawScale (g, scaleL, scaleR, bars, false);
+
+    // bars apart enough for LEFT  [x] Hold  RIGHT underneath, like the big RMS
+    const float bw = 34.0f, gap = juce::jmax (40.0f, juce::jmin (86.0f, bars.getWidth() - bw * 2.0f));
+    auto group = bars.withSizeKeepingCentre (juce::jmin (bars.getWidth(), bw * 2.0f + gap), bars.getHeight());
+    auto lBar = group.removeFromLeft (bw), rBar = group.removeFromRight (bw);
+    drawBar (g, lBar, hub.truePeak[0].level, hub.truePeak[0].hold, limit, true, alert);
+    drawBar (g, rBar, hub.truePeak[1].level, hub.truePeak[1].hold, limit, true, alert);
+    if (showGuideLine()) drawGuideLine (g, limit, lBar, rBar);
+
+    g.setColour (silver);
+    g.setFont (medium (12.0f, 0.06f));
+    g.drawText ("LEFT", juce::Rectangle<float> (lBar.getCentreX() - 30.0f, bottom.getY(), 60.0f, bottom.getHeight()), juce::Justification::centred, false);
+    g.drawText ("RIGHT", juce::Rectangle<float> (rBar.getCentreX() - 30.0f, bottom.getY(), 60.0f, bottom.getHeight()), juce::Justification::centred, false);
+}
+
+float LevelMeterPanel::dynamicTop (int c) const
+{
+    // Float on: the band hangs from the (smoothed) peak. Off: it hangs from 0 dB, like before.
+    if (hub.processor.dynFloat.load()) return hub.dynTop[c];
+    return hub.dynActive[c] ? 0.0f : -150.0f;
+}
+
+void LevelMeterPanel::ExpandButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    // Discreet "pop out" icon: a small frame with an arrow leaving its top right corner.
+    auto r = getLocalBounds().toFloat().reduced (3.0f);
+    const auto ink = down ? goldLight : (over ? gold : dim.withAlpha (0.85f));
+    if (over)
+    {
+        g.setColour (gold.withAlpha (0.12f));
+        g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 4.0f);
+    }
+    g.setColour (ink);
+    juce::Path frame;
+    const float s = r.getWidth();
+    frame.startNewSubPath (r.getX() + s * 0.45f, r.getY());
+    frame.lineTo (r.getX(), r.getY());
+    frame.lineTo (r.getX(), r.getBottom());
+    frame.lineTo (r.getRight(), r.getBottom());
+    frame.lineTo (r.getRight(), r.getY() + s * 0.55f);
+    g.strokePath (frame, juce::PathStrokeType (1.3f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+    juce::Path arrow;
+    arrow.startNewSubPath (r.getX() + s * 0.42f, r.getY() + s * 0.58f);
+    arrow.lineTo (r.getRight() + 0.5f, r.getY() - 0.5f);
+    g.strokePath (arrow, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    juce::Path head;
+    head.addTriangle (r.getRight() + 1.0f, r.getY() - 1.0f, r.getRight() - s * 0.42f, r.getY() - 1.0f, r.getRight() + 1.0f, r.getY() + s * 0.42f);
+    g.fillPath (head);
 }
 
 void LevelMeterPanel::paint (juce::Graphics& g)
 {
+    updateScale();
+    if (large)
+    {
+        // big window: transparent, drawn on the window's own surface
+        if (kind == Kind::rms)           paintLargeRms (g);
+        else if (kind == Kind::truePeak) paintLargeTruePeak (g);
+        else                             paintLargeLufs (g);
+        return;
+    }
+
     paintBackground (g);
     auto& rd = hub.readings;
     const auto& proc = hub.processor;
@@ -277,8 +806,9 @@ void LevelMeterPanel::paint (juce::Graphics& g)
         case Kind::rms:
             l1 = "RMS"; l2 = "STEREO"; unit = "dBFS";
             value = formatLevel (hub.display.rmsStereo);
-            foot1 = "L  " + formatLevel (hub.display.rmsL);
-            foot2 = "R  " + formatLevel (hub.display.rmsR);
+            // same footer as the LUFS meters: maximum and target (L / R moved up, in boxes)
+            foot1 = tr ("MAX") + "  " + formatLevel (hub.rmsStereoMaxDb());
+            foot2 = tr ("TARGET") + "  " + juce::String (proc.getRmsTarget(), 1);
             break;
         case Kind::truePeak:
         {
@@ -300,14 +830,63 @@ void LevelMeterPanel::paint (juce::Graphics& g)
     g.setFont (medium (13.0f, 0.06f));
     g.drawText (tr (l2), b.removeFromTop (16.0f), juce::Justification::centred, false);
 
-    // ---- Value
-    b.removeFromTop (2.0f);
-    g.setColour (valueColour);
-    g.setFont (regular (38.0f));
-    g.drawText (value, b.removeFromTop (40.0f), juce::Justification::centred, false);
-    g.setColour (gold);
-    g.setFont (medium (12.5f, 0.1f));
-    g.drawText (unit, b.removeFromTop (15.0f), juce::Justification::centred, false);
+    // ---- Value (RMS: its PEAK / RMS / DYNAMIC number block takes this same space, so every
+    //      meter's bars start and end at the same height)
+    auto valueArea = b.removeFromTop (57.0f);
+    if (kind != Kind::rms)
+    {
+        valueArea.removeFromTop (2.0f);
+        g.setColour (valueColour);
+        g.setFont (regular (38.0f));
+        g.drawText (value, valueArea.removeFromTop (40.0f), juce::Justification::centred, false);
+        g.setColour (gold);
+        g.setFont (medium (12.5f, 0.1f));
+        g.drawText (unit, valueArea.removeFromTop (15.0f), juce::Justification::centred, false);
+    }
+
+    // ---- RMS: the same number block as the big RMS window
+    //        PEAK [L]  DYNAMIC  [R] PEAK
+    //        RMS  [L] [dL] [dR] [R] RMS
+    if (kind == Kind::rms)
+    {
+        auto bb = valueArea;
+        bb.removeFromTop (3.0f);
+        const float rowH = 23.0f, labW = 32.0f;
+        const float boxW = juce::jmin (50.0f, (bb.getWidth() - 2.0f * labW - 50.0f) * 0.5f);
+        auto label = [&] (juce::Rectangle<float> r, const juce::String& t, juce::Justification j)
+        {
+            g.setColour (silver);
+            g.setFont (medium (11.0f, 0.05f));
+            g.drawText (t, r, j, false);
+        };
+        auto peakText = [] (float db) { return db > -99.f ? juce::String (db, 1) : juce::String ("-inf"); };
+        {
+            auto row = bb.removeFromTop (rowH);
+            auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+            auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+            label (lL, "PEAK", juce::Justification::centredLeft);
+            label (lR, "PEAK", juce::Justification::centredRight);
+            const float pl = hub.peak[0].hold, pr = hub.peak[1].hold;
+            drawValueBox (g, bL, peakText (pl), pl > -0.1f ? alert : text, 13.5f);
+            drawValueBox (g, bR, peakText (pr), pr > -0.1f ? alert : text, 13.5f);
+            g.setColour (goldLight);
+            g.setFont (medium (9.5f, 0.04f));
+            g.drawText ("DYNAMIC", row.expanded (6.0f, 0.0f).translated (0.0f, 4.0f), juce::Justification::centred, false);
+        }
+        bb.removeFromTop (4.0f);
+        {
+            auto row = bb.removeFromTop (rowH);
+            auto lL = row.removeFromLeft (labW), lR = row.removeFromRight (labW);
+            auto bL = row.removeFromLeft (boxW), bR = row.removeFromRight (boxW);
+            label (lL, "RMS", juce::Justification::centredLeft);
+            label (lR, "RMS", juce::Justification::centredRight);
+            drawValueBox (g, bL, formatLevel (hub.display.rmsL), text, 13.5f);
+            drawValueBox (g, bR, formatLevel (hub.display.rmsR), text, 13.5f);
+            auto dL = row.removeFromLeft (row.getWidth() * 0.5f).reduced (2.0f, 0.0f), dR = row.reduced (2.0f, 0.0f);
+            drawValueBox (g, dL, hub.display.dynOnL ? juce::String (hub.display.dynL, 1) : juce::String ("--"), goldLight, 12.5f);
+            drawValueBox (g, dR, hub.display.dynOnR ? juce::String (hub.display.dynR, 1) : juce::String ("--"), goldLight, 12.5f);
+        }
+    }
 
     // ---- Footer readouts
     auto foot = b.removeFromBottom (34.0f);
@@ -321,60 +900,39 @@ void LevelMeterPanel::paint (juce::Graphics& g)
     g.drawText (foot2, foot, juce::Justification::centred, false);
 
     // ---- Scale + bars
-    b.removeFromTop (kind == Kind::rms ? 20.0f : 8.0f);   // RMS: room for the Dynamic readout
+    b.removeFromTop (8.0f);
     b.removeFromBottom (8.0f);
     // dB scale on both sides of the meter, like bx_meter
     auto scaleL = b.removeFromLeft (22.0f);
     auto scaleR = b.removeFromRight (22.0f);
     auto bars = b.reduced (3.0f, 0.0f);
-
-    g.setFont (regular (11.0f));
-    for (int db = 0; db >= (int) scaleBottom; db -= scaleStep)
-    {
-        const float y = juce::jmap ((float) db, scaleTop, scaleBottom, bars.getY(), bars.getBottom());
-        g.setColour (dim);
-        g.drawText (juce::String (db), juce::Rectangle<float> (scaleL.getX() - 4.0f, y - 7.0f, 22.0f, 14.0f), juce::Justification::centredRight, false);
-        g.drawText (juce::String (db), juce::Rectangle<float> (scaleR.getX() + 4.0f, y - 7.0f, 22.0f, 14.0f), juce::Justification::centredLeft, false);
-        g.setColour (faint);
-        g.fillRect (scaleL.getRight() - 2.0f, y - 0.5f, 4.0f, 1.0f);
-        g.fillRect (scaleR.getX() - 2.0f, y - 0.5f, 4.0f, 1.0f);
-    }
-
-    auto marker = [&] (float db, juce::Colour c, juce::Rectangle<float> area)
-    {
-        if (db > scaleTop || db < scaleBottom) return;
-        const float y = juce::jmap (db, scaleTop, scaleBottom, area.getY(), area.getBottom());
-        g.setColour (c);
-        g.fillRect (area.getX() - 5.0f, y - 0.75f, area.getWidth() + 10.0f, 1.5f);
-        juce::Path tri;
-        tri.addTriangle (area.getRight() + 5.0f, y, area.getRight() + 10.0f, y - 4.0f, area.getRight() + 10.0f, y + 4.0f);
-        g.fillPath (tri);
-    };
+    drawScale (g, scaleL, scaleR, bars, false);
 
     auto single = bars.withSizeKeepingCentre (juce::jmin (34.0f, bars.getWidth() - 20.0f), bars.getHeight());
     const float lw = juce::jmin (20.0f, (bars.getWidth() - 14.0f) * 0.5f);
     auto pair = bars.withSizeKeepingCentre (lw * 2.0f + 8.0f, bars.getHeight());
     auto left = pair.withWidth (lw), right = pair.withTrimmedLeft (lw + 8.0f);
+    const bool guide = showGuideLine();
 
     switch (kind)
     {
         case Kind::integrated:
             drawBar (g, single, rd.integrated.load(), -150.f, target, false, gold);
-            marker (target, gold, single);
+            if (guide) drawGuideLine (g, target, single, single);
             break;
         case Kind::shortTerm:
             drawBar (g, single, rd.shortTerm.load(), rd.maxShortTerm.load(), target, false, gold);
-            marker (target, gold.withAlpha (0.7f), single);
+            if (guide) drawGuideLine (g, target, single, single);
             break;
         case Kind::momentary:
             drawBar (g, single, rd.momentary.load(), rd.maxMomentary.load(), target, false, gold);
-            marker (target, gold.withAlpha (0.7f), single);
+            if (guide) drawGuideLine (g, target, single, single);
             break;
         case Kind::rms:
         {
             // L bar | scale | Dynamic L | Dynamic R | scale | R bar   (like bx_meter)
-            const float bw = 14.0f, dw = 11.0f, gap = 2.0f, lab = 15.0f;
-            auto group = bars.withSizeKeepingCentre (bw * 2.0f + gap * 2.0f + lab * 2.0f + dw * 2.0f + 3.0f, bars.getHeight());
+            const float bw = 20.0f, dw = 16.0f, gap = 3.0f, lab = 18.0f;
+            auto group = bars.withSizeKeepingCentre (juce::jmin (bars.getWidth(), bw * 2.0f + gap * 2.0f + lab * 2.0f + dw * 2.0f + 3.0f), bars.getHeight());
             auto lBar = group.removeFromLeft (bw);
             auto rBar = group.removeFromRight (bw);
             group.reduce (gap, 0.0f);
@@ -392,10 +950,10 @@ void LevelMeterPanel::paint (juce::Graphics& g)
             }
             drawBar (g, lBar, hub.rmsDb (0), hub.peak[0].hold, 6.0f, true, gold);
             drawBar (g, rBar, hub.rmsDb (1), hub.peak[1].hold, 6.0f, true, gold);
-            drawDynamic (g, dL, hub.dynamic[0]);
-            drawDynamic (g, dR, hub.dynamic[1]);
+            drawDynamic (g, dL, dynamicTop (0), hub.dynamic[0]);
+            drawDynamic (g, dR, dynamicTop (1), hub.dynamic[1]);
             // RMS target: gold line over both bars (not across the Dynamic columns), arrow on the right
-            marker (proc.getRmsTarget(), gold, rBar);
+            if (guide)
             {
                 const float tdb = proc.getRmsTarget();
                 if (tdb <= scaleTop && tdb >= scaleBottom)
@@ -403,21 +961,15 @@ void LevelMeterPanel::paint (juce::Graphics& g)
                     const float y = juce::jmap (tdb, scaleTop, scaleBottom, lBar.getY(), lBar.getBottom());
                     g.setColour (gold);
                     g.fillRect (lBar.getX() - 5.0f, y - 0.75f, lBar.getWidth() + 5.0f, 1.5f);
+                    drawGuideLine (g, tdb, rBar, rBar);
                 }
             }
-            // Dynamic readout above the meter
-            const auto label = juce::Rectangle<float> (bars.getX() - 20.0f, bars.getY() - 19.0f, bars.getWidth() + 40.0f, 13.0f);
-            const juce::String dl = juce::String (hub.display.dynL, 1), dr = juce::String (hub.display.dynR, 1);
-            const juce::String txt = tr ("DYN") + "  " + dl + "  |  " + dr;
-            g.setColour (goldLight);
-            g.setFont (medium (11.5f, 0.06f));
-            g.drawText (txt, label, juce::Justification::centred, false);
             break;
         }
         case Kind::truePeak:
             drawBar (g, left, hub.truePeak[0].level, hub.truePeak[0].hold, tpLimit, true, alert);
             drawBar (g, right, hub.truePeak[1].level, hub.truePeak[1].hold, tpLimit, true, alert);
-            marker (tpLimit, gold, pair);
+            if (guide) drawGuideLine (g, tpLimit, left, right);
             break;
     }
 }
@@ -1282,7 +1834,9 @@ void InsightPanel::drawPunch (juce::Graphics& g, juce::Rectangle<float> area)
         g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
     };
     line ("PLR  (whole song)", hasPlr ? juce::String (plr, 1) + " LU" : juce::String ("--"));
-    line ("Dynamic L / R", juce::String (hub.dynamic[0], 1) + "  |  " + juce::String (hub.dynamic[1], 1) + " dB");
+    line ("Dynamic L / R", hub.dynActive[0] || hub.dynActive[1]
+                               ? juce::String (hub.dynamic[0], 1) + "  |  " + juce::String (hub.dynamic[1], 1) + " dB"
+                               : juce::String ("--"));
     line ("Loudness range", rd.loudnessRange.load() > 0.0f ? juce::String (rd.loudnessRange.load(), 1) + " LU" : juce::String ("--"));
 }
 

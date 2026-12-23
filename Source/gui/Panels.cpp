@@ -652,6 +652,8 @@ MainPage::MainPage (AnalysisHub& h)
     for (juce::Component* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &rms, &truePeak,
                                                                          &scope, &bands, &spectrum, &slotA, &slotB })
         addAndMakeVisible (c);
+    for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
+        m->setOnExpand ([this] (LevelMeterPanel::Kind k) { if (onShowSolo) onShowSolo ((int) k); });
    #if PEACE_SNAPSHOT
     if (auto* s = std::getenv ("PEACE_SLOTS"))   // e.g. "2,3": preview of other panel choices
     {
@@ -668,14 +670,14 @@ void MainPage::resized()
     const int topH = 324 + ey * 56 / 100, botY = topH + 8, botH = getHeight() - botY;
     const int mw = ex / 10;   // meters widen a little
     int x = 16;
-    for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
+    for (auto* m : { &integrated, &shortTerm, &momentary, &truePeak, &rms })   // RMS last, True Peak before it
     {
-        const int w = ((m == &rms) ? 160 : 120) + mw / 5;   // RMS is wider: L | Dynamic | R
+        const int w = ((m == &rms) ? 224 : 120) + mw / 5;   // RMS is wider: L | Dynamic | R + its number block
         m->setBounds (x, 0, w, topH);
         x += w + 8;
     }
     const int rest = getWidth() - 16 - x;          // scope + bands share what is left (8 px gap)
-    const int scopeW = (rest - 8) * 272 / 560;
+    const int scopeW = (rest - 8) * 43 / 100;   // the 4-band panel keeps room for its labels
     scope.setBounds (x, 0, scopeW, topH);
     bands.setBounds (x + scopeW + 8, 0, getWidth() - 16 - (x + scopeW + 8), topH);
 
@@ -889,6 +891,17 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     loudness.addRow ("Reset on Play", autoReset);
     combo (numRefresh, ParamIDs::numRefresh);
     loudness.addRow ("Number Refresh", numRefresh);
+    // One switch for the gold target / limit line of every meter (LUFS, RMS and True Peak, in every view).
+    guideLines.setButtonText ({});
+    guideLines.setTooltip ("Shows or hides the gold target / limit line of every meter (LUFS, RMS and True Peak)");
+    guideLines.onClick = [this]
+    {
+        const bool on = guideLines.getToggleState();
+        proc.lufsTargetLine = on;
+        proc.rmsTargetLine = on;
+        proc.tpLimitLine = on;
+    };
+    loudness.addRow ("Target Lines", guideLines, 28);
     loudness.addNote ("Custom values apply when the target is set to \"Custom\".");
 
     combo (mode, ParamIDs::specMode);
@@ -906,14 +919,16 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     toggle (autoGain, ParamIDs::scopeAutoGain);
     toggle (peakHold, ParamIDs::peakHold);
     toggle (mono, ParamIDs::mono);
-    stereo.addRow ("Phase Alert Below", corrAlert, 28);
-    stereo.addRow ("Scope Auto Gain", autoGain, 28);
-    stereo.addRow ("Peak Hold", peakHold, 28);
-    stereo.addRow ("Mono Monitoring", mono, 28);
+    stereo.addRow ("Phase Alert Below", corrAlert, 22);
+    stereo.addRow ("Scope Auto Gain", autoGain, 22);
+    stereo.addRow ("Peak Hold", peakHold, 22);
+    stereo.addRow ("Mono Monitoring", mono, 22);
     combo (rmsMode, ParamIDs::rmsMode);
-    stereo.addRow ("RMS Calibration", rmsMode, 28);
+    stereo.addRow ("RMS Calibration", rmsMode, 22);
     combo (corrMode, ParamIDs::corrMode);
-    stereo.addRow ("Correlation Mode", corrMode, 28);
+    stereo.addRow ("Correlation Mode", corrMode, 22);
+    combo (rmsScale, ParamIDs::rmsScale);
+    stereo.addRow ("RMS Meter Scale", rmsScale, 22);
 
     for (juce::Component* c : std::initializer_list<juce::Component*> { &crossovers, &loudness, &spectrum, &stereo, &about })
         addAndMakeVisible (c);
@@ -922,6 +937,14 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     about.checkNow.onClick  = [this] { if (onCheckNow) onCheckNow(); };
     about.tutorial.onClick = [this] { if (onShowTutorial) onShowTutorial(); };
     about.language.onChange = [this] { if (onLanguageChanged) onLanguageChanged (about.language.getSelectedId() == 2 ? 1 : 0); };
+}
+
+void SettingsPage::animate()
+{
+    // follow the switches of the big windows: on while any family still shows its line
+    const bool any = proc.lufsTargetLine.load() || proc.rmsTargetLine.load() || proc.tpLimitLine.load();
+    if (guideLines.getToggleState() != any)
+        guideLines.setToggleState (any, juce::dontSendNotification);
 }
 
 void SettingsPage::setLanguage (int language)
@@ -1016,6 +1039,89 @@ void SettingsPage::About::paint (juce::Graphics& g)
     g.setFont (medium (13.0f, 0.2f));
     g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xa9 ")) + "PEACE AUDIO LABS  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  " + tr ("DESIGNED BY") + " NACHO PEACE",
                 b.removeFromBottom (20.0f), juce::Justification::centredLeft, false);
+}
+
+//==============================================================================
+//  SINGLE BIG METER
+//==============================================================================
+SoloMeterView::SoloMeterView (AnalysisHub& h) : hub (h)
+{
+    setOpaque (true);
+    addAndMakeVisible (resetButton);
+    addAndMakeVisible (backIcon);
+    backIcon.setTooltip ("Back to the full view");
+    backIcon.onClick = [this] { if (onBack) onBack(); };
+    resetButton.onClick = [this] { hub.processor.requestReset(); };
+}
+
+void SoloMeterView::setKind (int kind)
+{
+    kind = juce::jlimit (0, (int) LevelMeterPanel::Kind::truePeak, kind);
+    if (groupOf (kind) == 0) kind = 0;   // integrated, short-term and momentary share one window
+    if (kind == currentKind && meter != nullptr) return;
+    currentKind = kind;
+    meter = std::make_unique<LevelMeterPanel> (hub, (LevelMeterPanel::Kind) kind);
+    meter->setLarge (true);
+    addAndMakeVisible (*meter);
+    resetButton.setVisible (groupOf (kind) == 0);   // RMS / True Peak: only LEFT / switch / RIGHT below, like bx_meter
+    resized();
+    repaint();
+}
+
+void SoloMeterView::resized()
+{
+    auto b = getLocalBounds();
+    b.removeFromTop (46);
+    backIcon.setBounds (getWidth() - 32, 13, 20, 20);   // vertically centred with the logo (y 8..38)
+    if (resetButton.isVisible())
+        resetButton.setBounds (b.removeFromBottom (44).reduced (10, 8));
+    if (meter != nullptr) meter->setBounds (b.reduced (6, 0).withTrimmedBottom (resetButton.isVisible() ? 0 : 6));
+}
+
+void SoloMeterView::paint (juce::Graphics& g)
+{
+    // One continuous graphite surface for the whole window (header and meter as one piece).
+    auto r = getLocalBounds().toFloat();
+    juce::ColourGradient grad (panelHi, 0, 0, panel, 0, r.getBottom(), false);
+    grad.addColour (0.3, panel.brighter (0.02f));
+    g.setGradientFill (grad);
+    g.fillRect (r);
+    // brushed texture, very subtle, over everything
+    g.setColour (juce::Colours::white.withAlpha (0.010f));
+    for (float y = 2.0f; y < r.getBottom(); y += 3.0f) g.fillRect (0.0f, y, r.getWidth(), 1.0f);
+
+    g.setColour (juce::Colours::white);   // full opacity for the logo image
+    drawLogo (g, { 10.0f, 8.0f, 40.0f, 30.0f });
+    g.setColour (text);
+    g.setFont (light (15.0f, 0.14f));
+    g.drawText ("PEACE MONITOR", juce::Rectangle<float> (56.0f, 9.0f, r.getWidth() - 64.0f, 17.0f), juce::Justification::centredLeft, false);
+    g.setColour (gold);
+    g.setFont (medium (8.5f, 0.2f));
+    g.drawText ("PEACE AUDIO LABS", juce::Rectangle<float> (57.0f, 26.0f, r.getWidth() - 64.0f, 11.0f), juce::Justification::centredLeft, false);
+
+    // fine gold hairline under the brand, fading at both ends
+    const float cx = r.getCentreX(), y = 45.0f;
+    juce::ColourGradient glint (gold.withAlpha (0.0f), 12.0f, y, gold.withAlpha (0.0f), r.getRight() - 12.0f, y, false);
+    glint.addColour (0.5, gold.withAlpha (0.45f));
+    g.setGradientFill (glint);
+    g.fillRect (12.0f, y, r.getWidth() - 24.0f, 1.0f);
+    juce::ignoreUnused (cx);
+}
+
+void SoloMeterView::CompactReset::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff25252a), 0, r.getY(), juce::Colour (0xff141416), 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (down ? gold : (over ? silver.withAlpha (0.7f) : borderHi));
+    g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    const auto f = medium (13.0f, 0.1f);
+    const juce::String s (tr ("RESET"));
+    const float tw = theme::textWidth (f, s), total = tw + 24.0f, x = r.getCentreX() - total * 0.5f;
+    drawResetIcon (g, { x + 7.0f, r.getCentreY() }, 6.0f, down ? goldLight : gold);
+    g.setColour (over ? theme::text : theme::text.withAlpha (0.9f));
+    g.setFont (f);
+    g.drawText (s, juce::Rectangle<float> (x + 24.0f, r.getY(), tw + 4.0f, r.getHeight()), juce::Justification::centredLeft, false);
 }
 
 //==============================================================================
@@ -1123,10 +1229,10 @@ const TourStep kTour[] = {
       "Switch between the Main view, the big Spectrum, Tonal Balance, Stereo and Settings." },
     { TutorialOverlay::lufsMeters, "Loudness (LUFS)",
       "Integrated: the loudness of the whole song (what the streaming platforms measure). Short-term: the last 3 seconds. Momentary: the last 0.4 seconds. The gold line is your target." },
-    { TutorialOverlay::rmsMeter, "RMS and Dynamic",
-      "RMS level of the left and right side (AES17, like bx_meter). The gold columns in the middle show the dynamic (peak minus RMS): long columns mean punch, very short columns mean a very compressed master. The gold line is your RMS target." },
     { TutorialOverlay::truePeakMeter, "True Peak",
       "The real peak level, including the peaks between samples. If it goes over the limit of your platform the number turns red and a warning appears at the bottom." },
+    { TutorialOverlay::rmsMeter, "RMS and Dynamic",
+      "RMS level of the left and right side (AES17, like bx_meter). The gold columns in the middle show the dynamic (peak minus RMS): long columns mean punch, very short columns mean a very compressed master. The gold line is your RMS target." },
     { TutorialOverlay::scope, "Vectorscope, balance and correlation",
       "The cloud shows the stereo image. Balance tells you if one side is louder. Correlation close to +1 is safe in mono; below 0 means phase problems." },
     { TutorialOverlay::bands, "4-band correlation",

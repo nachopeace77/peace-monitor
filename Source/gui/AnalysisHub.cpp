@@ -360,18 +360,14 @@ void AnalysisHub::updateBars (double dt)
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
-        // Float scale anchor ("0" of the Dynamic numbers and top of the band). Calibrated live against
-        // bx_meter (soft and loud parts, cuts, 0.1-0.4 s steps): it follows RMS + Dynamic through a
-        // smooth ~0.6 s glide in both directions (no hold, no jumps), falling at most ~10 dB/s.
+        // Float scale anchor ("0" of the Dynamic numbers and top of the band). Measured live against
+        // bx_meter: rock-steady in loud limited parts (about -1.3 dB while RMS + Dynamic wobbles +-1.5),
+        // moving with the music in soft parts, and sliding ~7 dB/s when the music stops. That is an
+        // average of the peak level in amplitude (one-pole, ~1.1 s), not of RMS + Dynamic.
         {
-            const float target = active ? rmsAes + dynamic[c] : -150.f;
-            if (bxPeak[c] < -140.f) bxPeak[c] = target;
-            else
-            {
-                float step = (target - bxPeak[c]) * (float) (1.0 - std::exp (-dt / 0.6));
-                step = juce::jmax (step, (float) (-10.0 * dt));
-                bxPeak[c] = bxPeak[c] + step < -140.f ? -150.f : bxPeak[c] + step;
-            }
+            const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
+            bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 1.1));
+            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
         }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

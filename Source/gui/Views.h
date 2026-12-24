@@ -120,6 +120,7 @@ private:
     void drawDynamicLabels (juce::Graphics&, juce::Rectangle<float> lab, juce::Rectangle<float> col, float anchorDb, bool rightAligned);
     /** bx_meter style RMS channel: RMS bar with a red recent-max mark, plus a thin peak strip on
         its outer side (white, orange from -6 dB, red from -1 dB) with the peak line on top. */
+    void drawInnerDots (juce::Graphics&, juce::Rectangle<float> lBar, juce::Rectangle<float> rBar);
     void drawRmsChannel (juce::Graphics&, juce::Rectangle<float> bar, int channel, bool stripOnLeft);
     void drawPeakStrip (juce::Graphics&, juce::Rectangle<float> r, float level, float hold);
     /** Dynamic scale, zoomed like bx_meter's: 0.44 x the meter's dB spacing, hanging from the anchor. */

@@ -247,20 +247,72 @@ void LevelMeterPanel::drawPeakStrip (juce::Graphics& g, juce::Rectangle<float> r
     }
 }
 
+static void drawTube (juce::Graphics& g, juce::Rectangle<float> r)
+{
+    // recessed meter tube, like bx_meter: dark rounded well with a bevel (shadow top-left, light bottom-right)
+    const float rad = 3.0f;
+    g.setColour (juce::Colour (0xff0b0b0d));
+    g.fillRoundedRectangle (r, rad);
+    g.setColour (juce::Colours::black.withAlpha (0.9f));
+    g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
+    g.drawLine (r.getX() + rad, r.getBottom() + 0.5f, r.getRight() - rad, r.getBottom() + 0.5f, 1.0f);
+    g.drawLine (r.getRight() + 0.5f, r.getY() + rad, r.getRight() + 0.5f, r.getBottom() - rad, 1.0f);
+}
+
+static void drawFineBar (juce::Graphics& g, juce::Rectangle<float> r, float yLevel)
+{
+    // bx_meter RMS bar: fine horizontal lines, light silver, brighter towards the top
+    const float lineH = 2.0f, pitch = 3.0f;
+    for (float y = r.getBottom() - lineH; y >= r.getY() - 0.1f; y -= pitch)
+    {
+        const bool lit = y + lineH * 0.5f >= yLevel;
+        const float t = (r.getBottom() - y) / juce::jmax (1.0f, r.getHeight());
+        g.setColour (lit ? juce::Colour (0xff9a9ca2).interpolatedWith (juce::Colour (0xfff4f4f6), juce::jmin (1.0f, t * 1.6f))
+                         : juce::Colour (0xff17171a));
+        g.fillRect (r.getX(), y, r.getWidth(), lineH);
+    }
+}
+
 void LevelMeterPanel::drawRmsChannel (juce::Graphics& g, juce::Rectangle<float> bar, int c, bool stripOnLeft)
 {
-    const float stripW = large ? 6.0f : 4.0f, gap = large ? 3.0f : 2.0f;
-    auto strip = stripOnLeft ? juce::Rectangle<float> (bar.getX() - gap - stripW, bar.getY(), stripW, bar.getHeight())
-                             : juce::Rectangle<float> (bar.getRight() + gap, bar.getY(), stripW, bar.getHeight());
-    drawBar (g, bar, hub.rmsDb (c), -150.f, 6.0f, true, gold);
+    // bx_meter channel: one recessed tube holding a thin peak strip (outer side) and the RMS bar
+    auto dbToY = [&] (float db) { return juce::jmap (juce::jlimit (scaleBottom, scaleTop, db), scaleTop, scaleBottom, bar.getY(), bar.getBottom()); };
+    const float stripW = large ? 4.0f : 3.0f, gap = 2.0f;
+    auto tube = bar.expanded (3.0f, 3.0f);
+    drawTube (g, tube);
+    auto inner = bar;
+    auto strip = stripOnLeft ? inner.removeFromLeft (stripW) : inner.removeFromRight (stripW);
+    if (stripOnLeft) inner.removeFromLeft (gap); else inner.removeFromRight (gap);
+
+    drawFineBar (g, inner, dbToY (hub.rmsDb (c)));
     const float h = hub.rmsHold[c];
-    if (h > scaleBottom && h > hub.rmsDb (c) + 0.05f)
+    if (h > scaleBottom && h > hub.rmsDb (c) + 0.05f)      // red recent-max tick
     {
-        const float y = juce::jmap (juce::jlimit (scaleBottom, scaleTop, h), scaleTop, scaleBottom, bar.getY(), bar.getBottom());
-        g.setColour (juce::Colour (0xffe8433a));
-        g.fillRect (bar.getX(), y - 1.0f, bar.getWidth(), 2.0f);
+        g.setColour (juce::Colour (0xffff3b30));
+        g.fillRect (inner.getX(), dbToY (h) - 1.0f, inner.getWidth(), 2.0f);
     }
-    drawPeakStrip (g, strip, hub.bxPeak[c], hub.peak[c].hold);
+
+    // thin peak strip: white low, orange from about -6, red in the last dB
+    const float pk = hub.bxPeak[c];
+    if (pk > scaleBottom)
+    {
+        const float yPk = dbToY (pk), y6 = dbToY (-6.0f), y12 = dbToY (-12.0f), y1 = dbToY (-1.0f);
+        auto s = juce::Rectangle<float>::leftTopRightBottom (strip.getX(), yPk, strip.getRight(), strip.getBottom());
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeb9a2e), 0, y6, juce::Colour (0xffe6e6e9), 0, y12, false));
+        g.fillRect (s);
+        if (yPk < y1)
+        {
+            g.setColour (juce::Colour (0xffff3b30));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (strip.getX(), yPk, strip.getRight(), y1));
+        }
+    }
+    const float hold = hub.peak[c].hold;
+    if (hold > scaleBottom)                                 // peak hold line
+    {
+        g.setColour (hold > -1.0f ? juce::Colour (0xffff3b30) : juce::Colour (0xfff2f2f4));
+        g.fillRect (strip.getX() - 1.0f, dbToY (hold) - 1.0f, strip.getWidth() + 2.0f, 2.0f);
+    }
 }
 
 void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float anchorDb, float dynamicDb, bool show)
@@ -268,10 +320,7 @@ void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, 
     // Dynamic (peak - RMS) drawn like bx_meter: the band hangs from the anchor (Float: the peak
     // level on the meter scale, so it moves with the music and falls on pause; Float off: 0 dB)
     // on a zoomed Dynamic scale. Peak under the RMS, silence, dither: no band.
-    g.setColour (well);
-    g.fillRect (r);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawRect (r, 1.0f);
+    drawTube (g, r);
 
     if (! show || anchorDb < -99.f || dynamicDb < 0.05f) return;
     const auto inner = r.reduced (1.0f);
@@ -304,7 +353,7 @@ void LevelMeterPanel::drawDynamicLabels (juce::Graphics& g, juce::Rectangle<floa
                                          float anchorDb, bool rightAligned)
 {
     if (anchorDb < -99.f) return;
-    const float dot = large ? 1.6f : 1.3f;
+    const float dot = large ? 2.0f : 1.5f;
     const float dotX = rightAligned ? lab.getRight() + 1.0f : lab.getX() - 1.0f;   // next to the column
     for (int db = 0; db <= 12; ++db)
     {
@@ -312,11 +361,11 @@ void LevelMeterPanel::drawDynamicLabels (juce::Graphics& g, juce::Rectangle<floa
         if (y < col.getY() - 2.0f || y > col.getBottom() - 4.0f) continue;   // only inside the column
         if (db % 3 != 0)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.45f));           // white dots at every dB, like bx_meter
+            g.setColour (juce::Colours::white.withAlpha (0.8f));            // white dots at every dB, like bx_meter
             g.fillEllipse (dotX - dot * 0.5f, y - dot * 0.5f, dot, dot);
             continue;
         }
-        g.setColour (dim);
+        g.setColour (juce::Colours::white.withAlpha (0.92f));
         const auto t = db == 0 ? juce::String ("0") : "-" + juce::String (db);
         g.drawText (t, juce::Rectangle<float> (rightAligned ? lab.getX() - 2.0f : lab.getX() + 1.0f, y - 6.0f, lab.getWidth() + 1.0f, 12.0f),
                     rightAligned ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
@@ -493,7 +542,7 @@ void LevelMeterPanel::drawScale (juce::Graphics& g, juce::Rectangle<float> scale
     for (int db = 0; db >= (int) scaleBottom; db -= scaleStep)
     {
         const float y = juce::jmap ((float) db, scaleTop, scaleBottom, bars.getY(), bars.getBottom());
-        g.setColour (redMarks && (db == -6 || db == -12) ? alert.withAlpha (0.85f) : dim);
+        g.setColour (redMarks && (db == -6 || db == -12) ? juce::Colour (0xffff2a2a) : juce::Colours::white.withAlpha (0.92f));   // bright red -6/-12, white numbers, like bx_meter
         g.drawText (juce::String (db), juce::Rectangle<float> (scaleL.getX() - 4.0f, y - 7.0f, w, 14.0f), juce::Justification::centredRight, false);
         g.drawText (juce::String (db), juce::Rectangle<float> (scaleR.getX() + 4.0f, y - 7.0f, w, 14.0f), juce::Justification::centredLeft, false);
         g.setColour (faint);
@@ -501,14 +550,28 @@ void LevelMeterPanel::drawScale (juce::Graphics& g, juce::Rectangle<float> scale
         g.fillRect (scaleR.getX() - 2.0f, y - 0.5f, 4.0f, 1.0f);
     }
     // small white dots at every dB, like bx_meter
-    const float dot = large ? 1.6f : 1.3f;
-    g.setColour (juce::Colours::white.withAlpha (0.45f));
+    const float dot = large ? 2.0f : 1.5f;
+    g.setColour (juce::Colours::white.withAlpha (0.8f));
     for (int db = 0; db >= (int) scaleBottom; --db)
     {
         if (db % scaleStep == 0) continue;
         const float y = juce::jmap ((float) db, scaleTop, scaleBottom, bars.getY(), bars.getBottom());
         g.fillEllipse (scaleL.getRight() - dot * 0.5f, y - dot * 0.5f, dot, dot);
         g.fillEllipse (scaleR.getX() - dot * 0.5f, y - dot * 0.5f, dot, dot);
+    }
+}
+
+void LevelMeterPanel::drawInnerDots (juce::Graphics& g, juce::Rectangle<float> lBar, juce::Rectangle<float> rBar)
+{
+    const float dot = large ? 2.0f : 1.5f;
+    for (int db = 0; db >= (int) scaleBottom; --db)
+    {
+        const float y = juce::jmap ((float) db, scaleTop, scaleBottom, lBar.getY(), lBar.getBottom());
+        const bool major = db % scaleStep == 0;
+        g.setColour (juce::Colours::white.withAlpha (major ? 0.95f : 0.8f));
+        const float d = major ? dot + 0.6f : dot;
+        g.fillEllipse (lBar.getRight() + 6.0f - d * 0.5f, y - d * 0.5f, d, d);
+        g.fillEllipse (rBar.getX() - 6.0f - d * 0.5f, y - d * 0.5f, d, d);
     }
 }
 
@@ -625,6 +688,7 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
     drawDynamicLabels (g, labR, dRc, dynamicScaleTop (1), false);
     drawRmsChannel (g, lBar, 0, true);
     drawRmsChannel (g, rBar, 1, false);
+    drawInnerDots (g, lBar, rBar);   // dots beside the RMS bars too (peak side + RMS side), like bx_meter
     drawDynamic (g, dLc, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);
     drawDynamic (g, dRc, dynamicTop (1), hub.dynamic[1], hub.dynActive[1]);
     if (showGuideLine())   // gold RMS target line, over both bars but not across the Dynamic columns
@@ -1028,6 +1092,7 @@ void LevelMeterPanel::paint (juce::Graphics& g)
             drawDynamicLabels (g, labR, dR, dynamicScaleTop (1), false);
             drawRmsChannel (g, lBar, 0, true);
             drawRmsChannel (g, rBar, 1, false);
+            drawInnerDots (g, lBar, rBar);
             drawDynamic (g, dL, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);
             drawDynamic (g, dR, dynamicTop (1), hub.dynamic[1], hub.dynActive[1]);
             // RMS target: gold line over both bars (not across the Dynamic columns), arrow on the right

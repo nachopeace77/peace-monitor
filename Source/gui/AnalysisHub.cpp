@@ -335,13 +335,11 @@ void AnalysisHub::updateBars (double dt)
         updateBar (peak[c], pkLin, readings.peakMax[(size_t) c].load());
         {
             // bx_meter slow peak (peak strips + the floating Dynamic scale): holds 0.3 s, then falls 13 dB/s
-            // measured live: the fall is linear in amplitude (not in dB), so short dips between
-            // beats barely move it (it stays at the top while the music plays, like bx_meter)
-            // and on pause it speeds up: 0 -> -1.7 -> -3.7 -> -9.1 -> -16.8 -> -30 dB in ~3 s.
-            if (pkLin >= bxPeakLin[c]) { bxPeakLin[c] = pkLin; bxPeakRef[c] = pkLin; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.6)
-                bxPeakLin[c] = juce::jmax (pkLin, bxPeakLin[c] - bxPeakRef[c] * 0.30f * (float) dt);
-            bxPeak[c] = bxPeakLin[c] > 1.0e-7f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
+            // measured live against bx_meter with Studio Pro's clock (frames 0.1 s apart): after the
+            // audio stops, the Float scale holds about 0.6 s, then falls about 11 dB/s
+            const float db = pm::gainToDb (pkLin);
+            if (db >= bxPeak[c]) { bxPeak[c] = db; bxPeakAge[c] = 0.0; }
+            else if ((bxPeakAge[c] += dt) > 0.6) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 11.0));
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 
@@ -357,7 +355,7 @@ void AnalysisHub::updateBars (double dt)
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
-        const float ka = (float) (1.0 - std::exp (-dt / 0.35));   // band top trails the number scale (bx: they move independently)
+        const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f
                                        : (dynTop[c] < -140.f ? bxPeak[c] : dynTop[c] + ka * (bxPeak[c] - dynTop[c]));
         dynActive[c] = active || dynamic[c] > 0.1f;

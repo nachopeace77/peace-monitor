@@ -293,24 +293,20 @@ void LevelMeterPanel::drawRmsChannel (juce::Graphics& g, juce::Rectangle<float> 
         g.fillRect (inner.getX(), dbToY (h) - 1.0f, inner.getWidth(), 2.0f);
     }
 
-    // thin peak strip: white low, orange from about -6, red in the last dB
-    const float pk = hub.bxPeak[c];
+    // thin peak strip like bx_meter: plain peak meter (rises instantly, falls), white low,
+    // orange from about -6 dB up to the top, no red zone
+    const float pk = hub.peak[c].level;
     if (pk > scaleBottom)
     {
-        const float yPk = dbToY (pk), y6 = dbToY (-6.0f), y12 = dbToY (-12.0f), y1 = dbToY (-1.0f);
+        const float yPk = dbToY (pk), y6 = dbToY (-6.0f), y12 = dbToY (-12.0f);
         auto s = juce::Rectangle<float>::leftTopRightBottom (strip.getX(), yPk, strip.getRight(), strip.getBottom());
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeb9a2e), 0, y6, juce::Colour (0xffe6e6e9), 0, y12, false));
         g.fillRect (s);
-        if (yPk < y1)
-        {
-            g.setColour (juce::Colour (0xffff3b30));
-            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (strip.getX(), yPk, strip.getRight(), y1));
-        }
     }
     const float hold = hub.peak[c].hold;
     if (hold > scaleBottom)                                 // peak hold line
     {
-        g.setColour (hold > -1.0f ? juce::Colour (0xffff3b30) : juce::Colour (0xfff2f2f4));
+        g.setColour (juce::Colour (0xfff2f2f4));
         g.fillRect (strip.getX() - 1.0f, dbToY (hold) - 1.0f, strip.getWidth() + 2.0f, 2.0f);
     }
 }

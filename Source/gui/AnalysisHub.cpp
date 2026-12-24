@@ -57,6 +57,7 @@ void AnalysisHub::clearAll()
     dynamic[0] = dynamic[1] = 0.f;
     dynTop[0] = dynTop[1] = -150.f;
     bxPeak[0] = bxPeak[1] = -150.f;
+    bxPeakLin[0] = bxPeakLin[1] = bxPeakRef[0] = bxPeakRef[1] = 0.f;
     dynActive[0] = dynActive[1] = false;
     corrSmooth = widthSmooth = 0.f;
     for (auto& v : bandSmooth) v = 0.f;
@@ -322,9 +323,13 @@ void AnalysisHub::updateBars (double dt)
         updateBar (peak[c], pkLin, readings.peakMax[(size_t) c].load());
         {
             // bx_meter slow peak (peak strips + the floating Dynamic scale): holds 0.3 s, then falls 13 dB/s
-            const float db = pm::gainToDb (pkLin);
-            if (db >= bxPeak[c]) { bxPeak[c] = db; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.45) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 13.0));
+            // measured live: the fall is linear in amplitude (not in dB), so short dips between
+            // beats barely move it (it stays at the top while the music plays, like bx_meter)
+            // and on pause it speeds up: 0 -> -1.7 -> -3.7 -> -9.1 -> -16.8 -> -30 dB in ~3 s.
+            if (pkLin >= bxPeakLin[c]) { bxPeakLin[c] = pkLin; bxPeakRef[c] = pkLin; bxPeakAge[c] = 0.0; }
+            else if ((bxPeakAge[c] += dt) > 0.3)
+                bxPeakLin[c] = juce::jmax (pkLin, bxPeakLin[c] - bxPeakRef[c] * 0.33f * (float) dt);
+            bxPeak[c] = bxPeakLin[c] > 1.0e-7f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 

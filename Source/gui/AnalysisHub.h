@@ -90,6 +90,7 @@ public:
     /** Peak with bx_meter ballistics (hold 0.3 s, fall 13 dB/s): peak strips and the Dynamic. */
     float bxPeak[2] { -150.f, -150.f };
     double bxPeakAge[2] { 0.0, 0.0 };
+    float bxPeakLin[2] { 0.f, 0.f }, bxPeakRef[2] { 0.f, 0.f };
     /** False in silence / dither / noise floor (RMS below dynamicGateDb): no band, readout "--". */
     bool dynActive[2] { false, false };
     static constexpr float dynamicGateDb = -60.0f;

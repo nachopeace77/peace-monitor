@@ -367,9 +367,9 @@ void AnalysisHub::updateBars (double dt)
         {
             const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
             // test 16 -> 17 (measured again): 0.75 s glide (cut slides ~7 dB/s like bx_meter, soft parts
-            // follow without lag) and +0.4 dB (Peace sat ~0.4 dB under bx in loud and soft parts)
+            // follow without lag) and +0.2 dB (test 17 check: loud +0.3, soft +0.4, cut -0.4, -24 within 0.3)
             bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 0.75));
-            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) + 0.4f : -150.f;
+            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) + 0.2f : -150.f;
         }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

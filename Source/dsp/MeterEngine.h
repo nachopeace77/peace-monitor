@@ -42,8 +42,8 @@ struct MeterReadings
 
     std::array<std::atomic<float>, 2> peakPending {};    // linear, max since last GUI read
     std::array<std::atomic<float>, 2> truePeakPending {};
-    // Dynamic-peak calibration (test builds): max short-window RMS x sqrt2 since last GUI read,
-    // windows 0.5 / 1 / 2 / 3 / 5 ms, L and R
+    // Dynamic-peak calibration (test builds): quasi-peak detectors (rectified signal, attack time
+    // constant 0.5 / 1 / 2 / 5 / 10 ms, release 20 dB/s), max since last GUI read, L and R
     static constexpr int kShortWins = 5;
     std::array<std::array<std::atomic<float>, 2>, kShortWins> shortPeakPending {};
     std::array<std::atomic<float>, 2> peakMax {};        // linear, since reset
@@ -81,12 +81,13 @@ public:
         truePeak.prepare (fs);
         rmsSubLength = std::max (1, (int) std::lround (fs * 0.01));     // 10 ms
         {
-            const double ms[MeterReadings::kShortWins] = { 0.5, 1.0, 2.0, 3.0, 5.0 };
+            const double ms[MeterReadings::kShortWins] = { 0.5, 1.0, 2.0, 5.0, 10.0 };
             for (int w = 0; w < MeterReadings::kShortWins; ++w)
             {
-                shortLen[(size_t) w] = std::max (1, (int) std::lround (fs * ms[w] * 0.001));
-                shortPos[(size_t) w] = 0; shortAcc[(size_t) w] = { 0.0, 0.0 };
+                qpAtt[(size_t) w] = 1.0 - std::exp (-1.0 / (fs * ms[w] * 0.001));
+                qp[(size_t) w] = { 0.0, 0.0 };
             }
+            qpRel = std::pow (10.0, -20.0 / 20.0 / fs);
         }
         // RMS ballistics measured against bx_meter: one-pole average of the signal energy with a
         // ~0.45 s time constant (falls about 9.6 dB/s when the music stops, settles in ~1.3 s).
@@ -173,18 +174,15 @@ public:
         for (int i = 0; i < numSamples; ++i)
         {
             const double xl = l[i], xr = r[i];
-            for (int w = 0; w < MeterReadings::kShortWins; ++w)
             {
-                auto& acc = shortAcc[(size_t) w];
-                acc[0] += xl * xl; acc[1] += xr * xr;
-                if (++shortPos[(size_t) w] >= shortLen[(size_t) w])
-                {
-                    const double inv = 2.0 / (double) shortLen[(size_t) w];
-                    atomicMax (readings.shortPeakPending[(size_t) w][0], (float) std::sqrt (acc[0] * inv));
-                    atomicMax (readings.shortPeakPending[(size_t) w][1], (float) std::sqrt (acc[1] * inv));
-                    acc = { 0.0, 0.0 };
-                    shortPos[(size_t) w] = 0;
-                }
+                const double ax[2] = { std::abs (xl), std::abs (xr) };
+                for (int w = 0; w < MeterReadings::kShortWins; ++w)
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        auto& q = qp[(size_t) w][(size_t) ch];
+                        q = ax[ch] > q ? q + qpAtt[(size_t) w] * (ax[ch] - q) : q * qpRel;
+                        qpMax[(size_t) w][(size_t) ch] = std::max (qpMax[(size_t) w][(size_t) ch], q);
+                    }
             }
             pk[0] = std::max (pk[0], (float) std::abs (xl));
             pk[1] = std::max (pk[1], (float) std::abs (xr));
@@ -224,6 +222,11 @@ public:
         for (int c = 0; c < 2; ++c)
         {
             atomicMax (readings.peakPending[(size_t) c], pk[c]);
+            for (int w = 0; w < MeterReadings::kShortWins; ++w)
+            {
+                atomicMax (readings.shortPeakPending[(size_t) w][(size_t) c], (float) qpMax[(size_t) w][(size_t) c]);
+                qpMax[(size_t) w][(size_t) c] = 0.0;
+            }
             atomicMax (readings.truePeakPending[(size_t) c], tp[c]);
             atomicMax (readings.peakMax[(size_t) c], pk[c]);
             atomicMax (readings.truePeakMax[(size_t) c], tp[c]);
@@ -329,8 +332,9 @@ private:
     TruePeakMeter truePeak;
 
     int rmsSubLength = 480, rmsPos = 0, rmsFilled = 0;
-    std::array<int, MeterReadings::kShortWins> shortLen {}, shortPos {};
-    std::array<std::array<double, 2>, MeterReadings::kShortWins> shortAcc {};
+    std::array<double, MeterReadings::kShortWins> qpAtt {};
+    std::array<std::array<double, 2>, MeterReadings::kShortWins> qp {}, qpMax {};
+    double qpRel = 0.9999;
     std::array<double, 4> rmsAccum {};
 
     double corrAlpha = 0.0001;

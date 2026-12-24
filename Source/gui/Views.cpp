@@ -619,7 +619,7 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
         g.drawText ("CORRELATION", head, juce::Justification::centred, false);
         b.removeFromTop (3.0f);
         viewhelpers::drawCorrelationBar (g, b.removeFromTop (12.0f).reduced (1.0f, 0.0f), hub.corrSmooth,
-                                         hub.readings.minCorrelation.load(), param (ParamIDs::corrAlert), true);
+                                         1.0f /* no minimum arrow here, like bx_meter */, param (ParamIDs::corrAlert), true);
         b.removeFromTop (10.0f);
     }
     const float labW = 32.0f, boxW = juce::jmin (58.0f, (b.getWidth() - 2.0f * labW - 52.0f) * 0.5f);

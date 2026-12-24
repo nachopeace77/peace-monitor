@@ -58,6 +58,7 @@ void AnalysisHub::clearAll()
     dynTop[0] = dynTop[1] = -150.f;
     bxPeak[0] = bxPeak[1] = -150.f;
     stripPeak[0] = stripPeak[1] = -150.f;
+    shortPk[0] = shortPk[1] = -150.f;
     bxPeakLin[0] = bxPeakLin[1] = bxPeakRef[0] = bxPeakRef[1] = 0.f;
     dynActive[0] = dynActive[1] = false;
     corrSmooth = widthSmooth = 0.f;
@@ -355,8 +356,14 @@ void AnalysisHub::updateBars (double dt)
         //    stays up while the music plays, holds 0.3 s on pause and then falls ~13 dB/s.
         // Silence / dither: no band.
         const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
-        const float raw = peak[c].level - rmsAes;
-        const bool active = peak[c].level > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
+        // bx_meter's Dynamic does not use the sample peak: measured live, sharp transients (hi-hats)
+        // barely raise it. It behaves like a short-window (10 ms) level, AES-scaled, released 20 dB/s.
+        {
+            const float sp = pm::gainToDb (readings.shortPeakPending[(size_t) c].exchange (0.0f));
+            shortPk[c] = sp >= shortPk[c] ? sp : juce::jmax (sp, shortPk[c] - (float) (dt * 20.0));
+        }
+        const float raw = shortPk[c] - rmsAes;
+        const bool active = shortPk[c] > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
@@ -365,7 +372,7 @@ void AnalysisHub::updateBars (double dt)
         // RMS + Dynamic, moves smoothly (no jumps), and when the music drops it holds ~0.4 s and
         // then slides down ~6.5 dB/s.
         {
-            const float target = active ? rmsAes + dynamic[c] + 1.0f : -150.f;
+            const float target = active ? rmsAes + dynamic[c] + 0.3f : -150.f;
             if (bxPeak[c] < -140.f) { if (target > -140.f) { bxPeak[c] = target; bxPeakAge[c] = 0.0; } }
             else if (target >= bxPeak[c])
             {

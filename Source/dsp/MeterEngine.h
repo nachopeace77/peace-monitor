@@ -42,6 +42,7 @@ struct MeterReadings
 
     std::array<std::atomic<float>, 2> peakPending {};    // linear, max since last GUI read
     std::array<std::atomic<float>, 2> truePeakPending {};
+    std::array<std::atomic<float>, 2> shortPeakPending {}; // linear, max 10 ms RMS x sqrt2 since last GUI read (bx_meter's Dynamic peak)
     std::array<std::atomic<float>, 2> peakMax {};        // linear, since reset
     std::array<std::atomic<float>, 2> truePeakMax {};
 
@@ -57,6 +58,7 @@ struct MeterReadings
         for (auto& v : rmsDb) v = -150.f;
         for (auto& v : peakPending) v = 0.f;
         for (auto& v : truePeakPending) v = 0.f;
+        for (auto& v : shortPeakPending) v = 0.f;
         for (auto& v : peakMax) v = 0.f;
         for (auto& v : truePeakMax) v = 0.f;
         for (auto& v : bandCorrelation) v = 0.f;
@@ -173,6 +175,7 @@ public:
                 for (int k = 0; k < 4; ++k)
                 {
                     const double sub = rmsAccum[(size_t) k] / (double) rmsSubLength;
+                    if (k < 2) atomicMax (readings.shortPeakPending[(size_t) k], (float) std::sqrt (2.0 * sub));
                     // first block after a reset starts from the signal itself (no slow climb from silence)
                     rmsEnergy[(size_t) k] = rmsFilled == 0 ? sub : rmsEnergy[(size_t) k] + rmsAlpha * (sub - rmsEnergy[(size_t) k]);
                     rmsAccum[(size_t) k] = 0.0;

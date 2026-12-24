@@ -358,7 +358,7 @@ void AnalysisHub::updateBars (double dt)
         const float raw = peak[c].level - rmsAes;
         const bool active = peak[c].level > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
-        const float k = (float) (1.0 - std::exp (-dt / 0.5));
+        const float k = (float) (1.0 - std::exp (-dt / 0.65));   // test 19: bx shrinks a bit slower late in a cut
         dynamic[c] += k * (target - dynamic[c]);
         // Float scale anchor ("0" of the Dynamic numbers and top of the band). Measured live against
         // bx_meter: rock-steady in loud limited parts (about -1.3 dB while RMS + Dynamic wobbles +-1.5),
@@ -368,8 +368,8 @@ void AnalysisHub::updateBars (double dt)
             const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
             // test 16 -> 17 (measured again): 0.75 s glide (cut slides ~7 dB/s like bx_meter, soft parts
             // follow without lag) and +0.2 dB (test 17 check: loud +0.3, soft +0.4, cut -0.4, -24 within 0.3)
-            bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 0.75));
-            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) + 0.2f : -150.f;
+            bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 0.68));
+            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) + 0.15f : -150.f;   // test 19: cut slide ~10% faster, level trim
         }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

@@ -58,7 +58,6 @@ void AnalysisHub::clearAll()
     dynTop[0] = dynTop[1] = -150.f;
     bxPeak[0] = bxPeak[1] = -150.f;
     stripPeak[0] = stripPeak[1] = -150.f;
-    shortPk[0] = shortPk[1] = -150.f;
     bxPeakLin[0] = bxPeakLin[1] = bxPeakRef[0] = bxPeakRef[1] = 0.f;
     dynActive[0] = dynActive[1] = false;
     corrSmooth = widthSmooth = 0.f;
@@ -356,40 +355,23 @@ void AnalysisHub::updateBars (double dt)
         //    stays up while the music plays, holds 0.3 s on pause and then falls ~13 dB/s.
         // Silence / dither: no band.
         const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
-        // bx_meter's Dynamic does not use the sample peak: measured live, sharp transients (hi-hats)
-        // barely raise it. It behaves like a short-window (10 ms) level, AES-scaled, released 20 dB/s.
-        {
-            int mode = 2;
-            if (auto* prm = processor.getState().getRawParameterValue (ParamIDs::dynPeak)) mode = (int) prm->load();
-            float lin = 0.0f;
-            for (int w = 0; w < pm::MeterReadings::kShortWins; ++w)
-            {
-                const float v = readings.shortPeakPending[(size_t) w][(size_t) c].exchange (0.0f);
-                if (w == mode - 1) lin = v;
-            }
-            if (mode == 0) lin = pkLin;
-            const float sp = pm::gainToDb (lin);
-            shortPk[c] = sp >= shortPk[c] ? sp : juce::jmax (sp, shortPk[c] - (float) (dt * 20.0));
-        }
-        const float raw = shortPk[c] - rmsAes;
-        const bool active = shortPk[c] > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
+        const float raw = peak[c].level - rmsAes;
+        const bool active = peak[c].level > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
-        // Float scale anchor ("0" of the Dynamic numbers and top of the band), measured live against
-        // bx_meter at 0.1 s steps in loud and quiet parts and on cuts: it sits about 1-2 dB above
-        // RMS + Dynamic, moves smoothly (no jumps), and when the music drops it holds ~0.4 s and
-        // then slides down ~6.5 dB/s.
+        // Float scale anchor ("0" of the Dynamic numbers and top of the band). Calibrated live against
+        // bx_meter (soft and loud parts, cuts, 0.1-0.4 s steps): it follows RMS + Dynamic through a
+        // smooth ~0.6 s glide in both directions (no hold, no jumps), falling at most ~10 dB/s.
         {
-            const float target = active ? rmsAes + dynamic[c] + 0.3f : -150.f;
-            if (bxPeak[c] < -140.f) { if (target > -140.f) { bxPeak[c] = target; bxPeakAge[c] = 0.0; } }
-            else if (target >= bxPeak[c])
+            const float target = active ? rmsAes + dynamic[c] : -150.f;
+            if (bxPeak[c] < -140.f) bxPeak[c] = target;
+            else
             {
-                bxPeak[c] += (target - bxPeak[c]) * (float) (1.0 - std::exp (-dt / 0.25));
-                bxPeakAge[c] = 0.0;
+                float step = (target - bxPeak[c]) * (float) (1.0 - std::exp (-dt / 0.6));
+                step = juce::jmax (step, (float) (-10.0 * dt));
+                bxPeak[c] = bxPeak[c] + step < -140.f ? -150.f : bxPeak[c] + step;
             }
-            else if ((bxPeakAge[c] += dt) > 0.4)
-                bxPeak[c] = juce::jmax (target, bxPeak[c] - (float) (dt * 6.5));
         }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

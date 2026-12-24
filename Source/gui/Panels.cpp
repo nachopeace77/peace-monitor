@@ -874,8 +874,6 @@ SettingsPage::SettingsPage (PeaceMonitorProcessor& p) : proc (p)
     crossovers.addRow ("High Mid  |  High", x3);
     crossovers.addRow ({}, defaultsButton, 32, true);
     crossovers.addNote ("Default bands: 20-120 Hz, 120-500 Hz,\n500 Hz-2 kHz and 2-20 kHz (Linkwitz-Riley 24 dB/oct).");
-    combo (dynPeak, ParamIDs::dynPeak);
-    crossovers.addRow ("Dynamic Peak (test)", dynPeak, 22);
     defaultsButton.onClick = [this]
     {
         for (auto [id, v] : { std::pair<const char*, float> { ParamIDs::xover1, 120.f }, { ParamIDs::xover2, 500.f }, { ParamIDs::xover3, 2000.f } })

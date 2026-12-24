@@ -324,7 +324,7 @@ void AnalysisHub::updateBars (double dt)
             // bx_meter slow peak (peak strips + the floating Dynamic scale): holds 0.3 s, then falls 13 dB/s
             const float db = pm::gainToDb (pkLin);
             if (db >= bxPeak[c]) { bxPeak[c] = db; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.3) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 13.0));
+            else if ((bxPeakAge[c] += dt) > 0.45) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 13.0));
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 
@@ -338,9 +338,9 @@ void AnalysisHub::updateBars (double dt)
         const float raw = peak[c].level - rmsAes;
         const bool active = peak[c].level > -100.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
-        const float k = (float) (1.0 - std::exp (-dt / 0.3));
+        const float k = (float) (1.0 - std::exp (-dt / 0.38));
         dynamic[c] += k * (target - dynamic[c]);
-        const float ka = (float) (1.0 - std::exp (-dt / 0.04));   // scale anchor: just a little softening
+        const float ka = (float) (1.0 - std::exp (-dt / 0.35));   // band top trails the number scale (bx: they move independently)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f
                                        : (dynTop[c] < -140.f ? bxPeak[c] : dynTop[c] + ka * (bxPeak[c] - dynTop[c]));
         dynActive[c] = active || dynamic[c] > 0.1f;

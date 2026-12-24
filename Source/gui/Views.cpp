@@ -621,8 +621,8 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
     auto labL = group.removeFromLeft (lab), labR = group.removeFromRight (lab);
     auto dLc = group.removeFromLeft (dw), dRc = group.removeFromRight (dw);
     g.setFont (regular (11.0f));
-    drawDynamicLabels (g, labL, dLc, dynamicTop (0), true);    // the Dynamic scale moves with the peak (Float)
-    drawDynamicLabels (g, labR, dRc, dynamicTop (1), false);
+    drawDynamicLabels (g, labL, dLc, dynamicScaleTop (0), true);    // the Dynamic scale moves with the peak (Float)
+    drawDynamicLabels (g, labR, dRc, dynamicScaleTop (1), false);
     drawRmsChannel (g, lBar, 0, true);
     drawRmsChannel (g, rBar, 1, false);
     drawDynamic (g, dLc, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);
@@ -798,6 +798,14 @@ float LevelMeterPanel::dynamicTop (int c) const
 {
     // Float on: the band hangs from the (smoothed) peak. Off: it hangs from 0 dB, like before.
     if (hub.processor.dynFloat.load()) return hub.dynTop[c];
+    return 0.0f;
+}
+
+float LevelMeterPanel::dynamicScaleTop (int c) const
+{
+    // Float on: the 0..-12 numbers follow the slow peak directly; the band trails behind them
+    // (bx_meter: numbers and band move independently). Off: both fixed at 0 dB.
+    if (hub.processor.dynFloat.load()) return hub.bxPeak[c] < -140.f ? -150.f : hub.bxPeak[c];
     return 0.0f;
 }
 
@@ -1016,8 +1024,8 @@ void LevelMeterPanel::paint (juce::Graphics& g)
             auto dL = group.removeFromLeft (dw), dR = group.removeFromRight (dw);
             // dynamic scale 0, -3, -6, -9, -12 on both sides of the Dynamic columns
             g.setFont (regular (9.5f));
-            drawDynamicLabels (g, labL, dL, dynamicTop (0), true);
-            drawDynamicLabels (g, labR, dR, dynamicTop (1), false);
+            drawDynamicLabels (g, labL, dL, dynamicScaleTop (0), true);
+            drawDynamicLabels (g, labR, dR, dynamicScaleTop (1), false);
             drawRmsChannel (g, lBar, 0, true);
             drawRmsChannel (g, rBar, 1, false);
             drawDynamic (g, dL, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);

@@ -103,6 +103,7 @@ private:
     void drawValueBox (juce::Graphics&, juce::Rectangle<float> r, const juce::String& v, juce::Colour c, float fontSize = 13.0f);
     void drawGuideLine (juce::Graphics&, float db, juce::Rectangle<float> from, juce::Rectangle<float> to);
     float dynamicTop (int channel) const;
+    float dynamicScaleTop (int channel) const;
     void updateExpandButton() { expandButton.setVisible (onExpand != nullptr && ! large); }
 
     ExpandButton expandButton;

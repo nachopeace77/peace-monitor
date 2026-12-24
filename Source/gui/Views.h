@@ -124,7 +124,7 @@ private:
     void drawRmsChannel (juce::Graphics&, juce::Rectangle<float> bar, int channel, bool stripOnLeft);
     void drawPeakStrip (juce::Graphics&, juce::Rectangle<float> r, float level, float hold);
     /** Dynamic scale, zoomed like bx_meter's: 0.44 x the meter's dB spacing, hanging from the anchor. */
-    static constexpr float kDynamicZoom = 0.44f;
+    static constexpr float kDynamicZoom = 0.545f;   // bx: Dynamic dB spacing = 1.09 x the 0..-48 scale
     float dynamicY (juce::Rectangle<float> r, float anchorDb, float dbBelowAnchor) const;
     Kind kind;
     float scaleBottom = -24.0f;   // follows the family's scale setting (-24 or -48)

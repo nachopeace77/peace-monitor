@@ -57,6 +57,7 @@ void AnalysisHub::clearAll()
     dynamic[0] = dynamic[1] = 0.f;
     dynTop[0] = dynTop[1] = -150.f;
     bxPeak[0] = bxPeak[1] = -150.f;
+    stripPeak[0] = stripPeak[1] = -150.f;
     bxPeakLin[0] = bxPeakLin[1] = bxPeakRef[0] = bxPeakRef[1] = 0.f;
     dynActive[0] = dynActive[1] = false;
     corrSmooth = widthSmooth = 0.f;
@@ -334,12 +335,20 @@ void AnalysisHub::updateBars (double dt)
         const float pkLin = readings.peakPending[(size_t) c].exchange (0.0f);
         updateBar (peak[c], pkLin, readings.peakMax[(size_t) c].load());
         {
-            // bx_meter slow peak (peak strips + the floating Dynamic scale): holds 0.3 s, then falls 13 dB/s
-            // measured live against bx_meter with Studio Pro's clock (frames 0.1 s apart): after the
-            // audio stops, the Float scale holds about 0.6 s, then falls about 11 dB/s
+            // Measured live against bx_meter (Studio Pro clock in every frame, 0.1 s apart, -48 scale):
+            //  - peak strip: sample peak, instant attack, short hold, fast fall (follows the music);
+            //  - Float scale anchor: follows the peak meter level (about RMS + Dynamic, a few dB under
+            //    the sample peaks on limited material), holds ~0.2 s, then falls linearly in amplitude
+            //    (~0.45 of the held level per second: 1.6, 2.2, 2.7, 3.3, 4.1, 4.9, 5.9, 7.0 dB ...).
             const float db = pm::gainToDb (pkLin);
-            if (db >= bxPeak[c]) { bxPeak[c] = db; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.6) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 11.0));
+            if (db >= stripPeak[c]) { stripPeak[c] = db; stripAge[c] = 0.0; }
+            else if ((stripAge[c] += dt) > 0.05) stripPeak[c] = juce::jmax (db, stripPeak[c] - (float) (dt * 40.0));
+
+            const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
+            if (inLin >= bxPeakLin[c]) { bxPeakLin[c] = inLin; bxPeakRef[c] = inLin; bxPeakAge[c] = 0.0; }
+            else if ((bxPeakAge[c] += dt) > 0.2)
+                bxPeakLin[c] = juce::jmax (inLin, bxPeakLin[c] - bxPeakRef[c] * 0.45f * (float) dt);
+            bxPeak[c] = bxPeakLin[c] > 1.0e-7f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 

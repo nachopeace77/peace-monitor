@@ -295,7 +295,7 @@ void LevelMeterPanel::drawRmsChannel (juce::Graphics& g, juce::Rectangle<float> 
 
     // thin peak strip like bx_meter: plain peak meter (rises instantly, falls), white low,
     // orange from about -6 dB up to the top, no red zone
-    const float pk = hub.peak[c].level;
+    const float pk = hub.stripPeak[c];
     if (pk > scaleBottom)
     {
         const float yPk = dbToY (pk), y6 = dbToY (-6.0f), y12 = dbToY (-12.0f);

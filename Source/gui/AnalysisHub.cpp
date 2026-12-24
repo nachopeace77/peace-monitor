@@ -321,25 +321,24 @@ void AnalysisHub::updateBars (double dt)
         const float pkLin = readings.peakPending[(size_t) c].exchange (0.0f);
         updateBar (peak[c], pkLin, readings.peakMax[(size_t) c].load());
         {
-            // bx_meter peak ballistics (peak strip + Dynamic), measured on pause: holds 0.3 s, then
-            // falls 13 dB/s, faster than the RMS (~7 dB/s), so the Dynamic shrinks to 0
+            // bx_meter peak ballistics for the peak strips: holds 0.3 s, then falls 13 dB/s
             const float db = pm::gainToDb (pkLin);
             if (db >= bxPeak[c]) { bxPeak[c] = db; bxPeakAge[c] = 0.0; }
             else if ((bxPeakAge[c] += dt) > 0.3) bxPeak[c] = juce::jmax (db, bxPeak[c] - (float) (dt * 13.0));
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 
-        // Dynamic = peak - RMS (AES17 referenced, so a sine reads 0 dB), lightly smoothed, with
-        // bx_meter's peak ballistics. When the peak falls under the RMS (pause, fade-out) the
-        // dynamic is 0: no band and no number, like bx_meter. Silence / dither: nothing either.
+        // Dynamic = peak - RMS (AES17 referenced, so a sine reads 0 dB), measured against bx_meter:
+        // the fast peak (20 dB/s, no hold) minus the RMS, smoothed ~0.6 s, so on pause it shrinks
+        // to 0 little by little. The band sits on the RMS: bottom = RMS, top = RMS + Dynamic (Float).
+        // Silence / dither: nothing.
         const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
-        const float raw = bxPeak[c] - rmsAes;
-        const bool active = bxPeak[c] > -100.f && rmsAes > dynamicGateDb && raw > 0.05f;
+        const float raw = peak[c].level - rmsAes;
+        const bool active = peak[c].level > -100.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
-        const float k = (float) (1.0 - std::exp (-dt / 0.12));
+        const float k = (float) (1.0 - std::exp (-dt / 0.6));
         dynamic[c] += k * (target - dynamic[c]);
-        // the floating Dynamic scale hangs from the peak (it keeps moving, also while silent)
-        dynTop[c] = dynTop[c] < -99.f ? bxPeak[c] : dynTop[c] + k * (juce::jmax (-150.f, bxPeak[c]) - dynTop[c]);
+        dynTop[c] = rmsAes > -140.f ? rmsAes + dynamic[c] : -150.f;   // the floating Dynamic scale hangs from here
         dynActive[c] = active || dynamic[c] > 0.1f;
     }
 }

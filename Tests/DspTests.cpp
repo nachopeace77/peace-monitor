@@ -65,10 +65,10 @@ int main()
         check ("Identical L/R: width (%)", e.readings.width, 0.0, 0.5);
         check ("Identical L/R: band 2 correlation (120-500 Hz)", e.readings.bandCorrelation[1], 1.0, 0.02);
 
-        // RMS ballistics (bx_meter): ~0.6 s energy average -> after 1 s of silence about 7.2 dB lower;
-        // clearRms (transport stop) drops it to silence at once.
+        // RMS ballistics (bx_meter): ~0.45 s energy average -> after 1 s of silence about 9.65 dB lower;
+        // clearRms drops it to silence at once.
         run (e, fs, 1.0, [] (int64_t, float& l, float& r) { l = r = 0.0f; });
-        check ("RMS falls ~7.2 dB in 1 s of silence (bx ballistics)", e.readings.rmsDb[0] - (-26.01f), -7.24, 0.4);
+        check ("RMS falls ~9.65 dB in 1 s of silence (bx ballistics)", e.readings.rmsDb[0] - (-26.01f), -9.65, 0.4);
         e.clearRms();
         check ("clearRms: RMS back to silence", e.readings.rmsDb[0] < -140.f ? 1.0 : 0.0, 1.0, 0.0);
 

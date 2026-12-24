@@ -220,12 +220,16 @@ void LevelMeterPanel::drawBar (juce::Graphics& g, juce::Rectangle<float> r, floa
 
 void LevelMeterPanel::drawPeakStrip (juce::Graphics& g, juce::Rectangle<float> r, float level, float hold)
 {
+    // bx_meter colours: white low, turning orange towards -6 dB and orange up to the top,
+    // red only in the last dB before 0 dBFS
     auto dbToY = [&] (float db) { return juce::jmap (juce::jlimit (scaleBottom, scaleTop, db), scaleTop, scaleBottom, r.getY(), r.getBottom()); };
-    auto colourFor = [] (float db)
+    const juce::Colour white (0xffd9d9dc), orange (0xffeb9a2e), red (0xffe8433a);
+    auto colourFor = [&] (float db)
     {
-        if (db > -1.0f) return juce::Colour (0xffe8433a);   // red near 0 dBFS
-        if (db > -6.0f) return juce::Colour (0xffeb9a2e);   // orange approaching 0
-        return juce::Colour (0xffd9d9dc);                   // white
+        if (db > -1.0f)  return red;
+        if (db > -6.0f)  return orange;
+        if (db > -12.0f) return white.interpolatedWith (orange, (db + 12.0f) / 6.0f);
+        return white;
     };
     g.setColour (juce::Colour (0xff101012));
     g.fillRect (r.expanded (1.0f, 2.0f));
@@ -238,7 +242,7 @@ void LevelMeterPanel::drawPeakStrip (juce::Graphics& g, juce::Rectangle<float> r
     }
     if (hold > scaleBottom)   // peak line
     {
-        g.setColour (hold > -1.0f ? juce::Colour (0xffe8433a) : juce::Colour (0xfff2f2f4));
+        g.setColour (hold > -1.0f ? red : juce::Colour (0xfff2f2f4));
         g.fillRect (r.getX() - 1.0f, dbToY (hold) - 1.0f, r.getWidth() + 2.0f, 2.0f);
     }
 }
@@ -291,7 +295,9 @@ float LevelMeterPanel::dynamicY (juce::Rectangle<float> r, float anchorDb, float
     // (0.44 x the meter's dB spacing), so 0, -3 ... -12 move together with the anchor
     const float perDb = r.getHeight() / (scaleTop - scaleBottom);
     const float y0 = r.getY() + (scaleTop - juce::jlimit (scaleBottom - 60.0f, scaleTop, anchorDb)) * perDb;
-    return y0 + kDynamicZoom * perDb * juce::jmax (0.0f, dbBelowAnchor);
+    // the Dynamic band keeps the size it has on the 0 to -24 scale also on 0 to -48
+    const float dynPerDb = kDynamicZoom * r.getHeight() / 24.0f;
+    return y0 + dynPerDb * juce::jmax (0.0f, dbBelowAnchor);
 }
 
 void LevelMeterPanel::drawDynamicLabels (juce::Graphics& g, juce::Rectangle<float> lab, juce::Rectangle<float> col,

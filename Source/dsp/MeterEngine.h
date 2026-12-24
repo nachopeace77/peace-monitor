@@ -36,7 +36,7 @@ struct MeterReadings
     std::atomic<float> momentary { -150.f }, shortTerm { -150.f }, integrated { -150.f };
     std::atomic<float> maxMomentary { -150.f }, maxShortTerm { -150.f }, loudnessRange { 0.f };
 
-    std::array<std::atomic<float>, 2> rmsDb {};          // L / R, dBFS, bx_meter ballistics (~0.6 s), no +3 dB compensation
+    std::array<std::atomic<float>, 2> rmsDb {};          // L / R, dBFS, bx_meter ballistics (~0.45 s), no +3 dB compensation
     std::atomic<float> rmsStereoDb { -150.f };
     std::atomic<float> midRmsDb { -150.f }, sideRmsDb { -150.f };
 
@@ -76,7 +76,7 @@ public:
         truePeak.prepare (fs);
         rmsSubLength = std::max (1, (int) std::lround (fs * 0.01));     // 10 ms
         // RMS ballistics measured against bx_meter: one-pole average of the signal energy with a
-        // ~0.6 s time constant (falls about 7 dB/s when the music stops, settles in ~1.5 s).
+        // ~0.45 s time constant (falls about 9.6 dB/s when the music stops, settles in ~1.3 s).
         rmsAlpha = 1.0 - std::exp (-((double) rmsSubLength / fs) / kRmsTimeConstant);
         corrAlpha = 1.0 - std::exp (-1.0 / (0.25 * fs));                  // 250 ms
         readings.truePeakFactor = truePeak.getOversamplingFactor();
@@ -293,7 +293,7 @@ private:
         out[3] = f[5].process (h2);
     }
 
-    static constexpr double kRmsTimeConstant = 0.6;   // seconds
+    static constexpr double kRmsTimeConstant = 0.45;  // seconds (measured against bx_meter)
     double rmsAlpha = 0.016;
     std::array<double, 4> rmsEnergy {};
     void clearRmsState() noexcept { rmsEnergy.fill (0.0); rmsAccum.fill (0.0); rmsPos = 0; rmsFilled = 0; }

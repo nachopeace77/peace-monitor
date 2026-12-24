@@ -304,11 +304,19 @@ void LevelMeterPanel::drawDynamicLabels (juce::Graphics& g, juce::Rectangle<floa
                                          float anchorDb, bool rightAligned)
 {
     if (anchorDb < -99.f) return;
-    g.setColour (dim);
-    for (int db = 0; db <= 12; db += 3)
+    const float dot = large ? 1.6f : 1.3f;
+    const float dotX = rightAligned ? lab.getRight() + 1.0f : lab.getX() - 1.0f;   // next to the column
+    for (int db = 0; db <= 12; ++db)
     {
         const float y = dynamicY (col, anchorDb, (float) db);
         if (y < col.getY() - 2.0f || y > col.getBottom() - 4.0f) continue;   // only inside the column
+        if (db % 3 != 0)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.45f));           // white dots at every dB, like bx_meter
+            g.fillEllipse (dotX - dot * 0.5f, y - dot * 0.5f, dot, dot);
+            continue;
+        }
+        g.setColour (dim);
         const auto t = db == 0 ? juce::String ("0") : "-" + juce::String (db);
         g.drawText (t, juce::Rectangle<float> (rightAligned ? lab.getX() - 2.0f : lab.getX() + 1.0f, y - 6.0f, lab.getWidth() + 1.0f, 12.0f),
                     rightAligned ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
@@ -491,6 +499,16 @@ void LevelMeterPanel::drawScale (juce::Graphics& g, juce::Rectangle<float> scale
         g.setColour (faint);
         g.fillRect (scaleL.getRight() - 2.0f, y - 0.5f, 4.0f, 1.0f);
         g.fillRect (scaleR.getX() - 2.0f, y - 0.5f, 4.0f, 1.0f);
+    }
+    // small white dots at every dB, like bx_meter
+    const float dot = large ? 1.6f : 1.3f;
+    g.setColour (juce::Colours::white.withAlpha (0.45f));
+    for (int db = 0; db >= (int) scaleBottom; --db)
+    {
+        if (db % scaleStep == 0) continue;
+        const float y = juce::jmap ((float) db, scaleTop, scaleBottom, bars.getY(), bars.getBottom());
+        g.fillEllipse (scaleL.getRight() - dot * 0.5f, y - dot * 0.5f, dot, dot);
+        g.fillEllipse (scaleR.getX() - dot * 0.5f, y - dot * 0.5f, dot, dot);
     }
 }
 

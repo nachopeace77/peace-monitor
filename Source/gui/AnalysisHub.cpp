@@ -142,6 +142,18 @@ void AnalysisHub::updateDisplay (double dt)
     // Numbers: refreshed 10, 4 or 2 times per second.
     static constexpr double intervals[] = { 0.1, 0.25, 0.5 };
     const double interval = intervals[juce::jlimit (0, 2, (int) refreshParam->load())];
+    // RMS / Dynamic numbers refresh fast (about 10 / s), like bx_meter's, whatever the setting
+    fastTimer += dt;
+    if (fastTimer >= 0.1)
+    {
+        fastTimer = 0.0;
+        display.rmsL = rmsDb (0);
+        display.rmsR = rmsDb (1);
+        display.dynL = dynamic[0];
+        display.dynR = dynamic[1];
+        display.dynOnL = dynActive[0];
+        display.dynOnR = dynActive[1];
+    }
     displayTimer += dt;
     if (displayTimer < interval) return;
     displayTimer = 0.0;
@@ -327,8 +339,8 @@ void AnalysisHub::updateBars (double dt)
             // beats barely move it (it stays at the top while the music plays, like bx_meter)
             // and on pause it speeds up: 0 -> -1.7 -> -3.7 -> -9.1 -> -16.8 -> -30 dB in ~3 s.
             if (pkLin >= bxPeakLin[c]) { bxPeakLin[c] = pkLin; bxPeakRef[c] = pkLin; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.3)
-                bxPeakLin[c] = juce::jmax (pkLin, bxPeakLin[c] - bxPeakRef[c] * 0.33f * (float) dt);
+            else if ((bxPeakAge[c] += dt) > 0.6)
+                bxPeakLin[c] = juce::jmax (pkLin, bxPeakLin[c] - bxPeakRef[c] * 0.30f * (float) dt);
             bxPeak[c] = bxPeakLin[c] > 1.0e-7f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
@@ -343,7 +355,7 @@ void AnalysisHub::updateBars (double dt)
         const float raw = peak[c].level - rmsAes;
         const bool active = peak[c].level > -100.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
-        const float k = (float) (1.0 - std::exp (-dt / 0.38));
+        const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
         const float ka = (float) (1.0 - std::exp (-dt / 0.35));   // band top trails the number scale (bx: they move independently)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

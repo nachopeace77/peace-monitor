@@ -144,6 +144,7 @@ private:
     std::atomic<float>* autoGainParam = nullptr;
     std::atomic<float>* rmsModeParam = nullptr;
     std::atomic<float>* refreshParam = nullptr;
+    double fastTimer = 0.0;
     double displayTimer = 1.0;
     void updateDisplay (double dt);
 };

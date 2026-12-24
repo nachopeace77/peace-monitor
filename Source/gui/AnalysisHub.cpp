@@ -363,11 +363,13 @@ void AnalysisHub::updateBars (double dt)
         // Float scale anchor ("0" of the Dynamic numbers and top of the band). Measured live against
         // bx_meter: rock-steady in loud limited parts (about -1.3 dB while RMS + Dynamic wobbles +-1.5),
         // moving with the music in soft parts, and sliding ~7 dB/s when the music stops. That is an
-        // average of the peak level in amplitude (one-pole, ~1.1 s), not of RMS + Dynamic.
+        // average of the peak level in amplitude (one-pole, ~0.75 s), not of RMS + Dynamic.
         {
             const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
-            bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 1.1));
-            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
+            // test 16 -> 17 (measured again): 0.75 s glide (cut slides ~7 dB/s like bx_meter, soft parts
+            // follow without lag) and +0.4 dB (Peace sat ~0.4 dB under bx in loud and soft parts)
+            bxPeakLin[c] += (inLin - bxPeakLin[c]) * (float) (1.0 - std::exp (-dt / 0.75));
+            bxPeak[c] = bxPeakLin[c] > 1.0e-6f ? pm::gainToDb (bxPeakLin[c]) + 0.4f : -150.f;
         }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f

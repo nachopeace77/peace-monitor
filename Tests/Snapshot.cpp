@@ -197,6 +197,8 @@ int main (int argc, char** argv)
     // stops (dither only) and starts again. Frames: video_main_NNNN.png / video_solo_NNNN.png
     if (std::getenv ("PEACE_VIDEO") != nullptr)
     {
+        if (std::getenv ("PEACE_VIDEO48") != nullptr)
+            proc.getState().getParameter (ParamIDs::rmsScale)->setValueNotifyingHost (1.0f);
         auto film = [&] (const juce::String& prefix, bool soloView)
         {
             editor->showSolo (soloView ? 3 : -1);

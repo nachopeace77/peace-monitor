@@ -353,7 +353,7 @@ void AnalysisHub::updateBars (double dt)
         // Silence / dither: no band.
         const float rmsAes = readings.rmsDb[(size_t) c].load() + 3.0103f;
         const float raw = peak[c].level - rmsAes;
-        const bool active = peak[c].level > -100.f && rmsAes > dynamicGateDb && raw > 0.05f;
+        const bool active = peak[c].level > -130.f && rmsAes > dynamicGateDb && raw > 0.05f;
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);

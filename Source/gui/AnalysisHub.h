@@ -93,7 +93,7 @@ public:
     float bxPeakLin[2] { 0.f, 0.f }, bxPeakRef[2] { 0.f, 0.f };
     /** False in silence / dither / noise floor (RMS below dynamicGateDb): no band, readout "--". */
     bool dynActive[2] { false, false };
-    static constexpr float dynamicGateDb = -60.0f;
+    static constexpr float dynamicGateDb = -120.0f;   // like bx_meter: noise / dither still shows a Dynamic number
 
     /** Correlation smoothed for display (~350 ms), used by the correlation bars. */
     float corrSmooth = 0.f, widthSmooth = 0.f;

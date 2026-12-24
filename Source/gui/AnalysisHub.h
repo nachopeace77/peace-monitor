@@ -69,6 +69,9 @@ public:
     /** Highest stereo RMS since the last reset, in the selected calibration (-150 = none yet). */
     float rmsStereoMaxDb() const noexcept { return rmsStereoMaxRaw > -149.f ? rmsStereoMaxRaw + getRmsOffset() : -150.f; }
     float rmsStereoMaxRaw = -150.f;
+    /** Recent maximum of each RMS bar (red mark, like bx_meter): holds 1.5 s, then falls 10 dB/s. */
+    float rmsHold[2] { -150.f, -150.f };
+    double rmsHoldAge[2] { 0.0, 0.0 };
     float midRmsDb() const noexcept { const float v = readings.midRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
     float sideRmsDb() const noexcept { const float v = readings.sideRmsDb.load(); return v > -149.f ? v + getRmsOffset() : v; }
 
@@ -84,6 +87,9 @@ public:
     float dynamic[2] { 0.f, 0.f };
     /** Top of the floating dynamic band (smoothed peak, dBFS); the band goes down by dynamic[c]. */
     float dynTop[2] { -150.f, -150.f };
+    /** Peak with bx_meter ballistics (hold 0.3 s, fall 13 dB/s): peak strips and the Dynamic. */
+    float bxPeak[2] { -150.f, -150.f };
+    double bxPeakAge[2] { 0.0, 0.0 };
     /** False in silence / dither / noise floor (RMS below dynamicGateDb): no band, readout "--". */
     bool dynActive[2] { false, false };
     static constexpr float dynamicGateDb = -60.0f;

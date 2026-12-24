@@ -36,7 +36,7 @@ struct MeterReadings
     std::atomic<float> momentary { -150.f }, shortTerm { -150.f }, integrated { -150.f };
     std::atomic<float> maxMomentary { -150.f }, maxShortTerm { -150.f }, loudnessRange { 0.f };
 
-    std::array<std::atomic<float>, 2> rmsDb {};          // L / R, dBFS, 300 ms, no +3 dB compensation
+    std::array<std::atomic<float>, 2> rmsDb {};          // L / R, dBFS, bx_meter ballistics (~0.6 s), no +3 dB compensation
     std::atomic<float> rmsStereoDb { -150.f };
     std::atomic<float> midRmsDb { -150.f }, sideRmsDb { -150.f };
 
@@ -75,20 +75,28 @@ public:
         loudness.prepare (fs);
         truePeak.prepare (fs);
         rmsSubLength = std::max (1, (int) std::lround (fs * 0.01));     // 10 ms
+        // RMS ballistics measured against bx_meter: one-pole average of the signal energy with a
+        // ~0.6 s time constant (falls about 7 dB/s when the music stops, settles in ~1.5 s).
+        rmsAlpha = 1.0 - std::exp (-((double) rmsSubLength / fs) / kRmsTimeConstant);
         corrAlpha = 1.0 - std::exp (-1.0 / (0.25 * fs));                  // 250 ms
         readings.truePeakFactor = truePeak.getOversamplingFactor();
         designCrossovers();
         reset();
     }
 
+    /** RMS back to silence at once (used when the host transport stops, like bx_meter). */
+    void clearRms() noexcept
+    {
+        clearRmsState();
+        for (auto& v : readings.rmsDb) v = -150.f;
+        readings.rmsStereoDb = readings.midRmsDb = readings.sideRmsDb = -150.f;
+    }
+
     void reset() noexcept
     {
         loudness.reset();
         truePeak.reset();
-        for (auto& ring : rmsRing) ring.fill (0.0);
-        rmsAccum.fill (0.0);
-        rmsPos = rmsRingPos = 0;
-        rmsFilled = 0;
+        clearRmsState();
         corr = {};
         mid2 = side2 = 0.0;
         for (auto& b : bandStats) b = {};
@@ -157,18 +165,19 @@ public:
 
             const double m = 0.5 * (xl + xr), s = 0.5 * (xl - xr);
 
-            // RMS 300 ms (10 ms sub-blocks)
+            // RMS: 10 ms sub-blocks into a one-pole energy average (bx_meter ballistics)
             rmsAccum[0] += xl * xl; rmsAccum[1] += xr * xr;
             rmsAccum[2] += m * m;   rmsAccum[3] += s * s;
             if (++rmsPos >= rmsSubLength)
             {
                 for (int k = 0; k < 4; ++k)
                 {
-                    rmsRing[(size_t) k][(size_t) rmsRingPos] = rmsAccum[(size_t) k] / (double) rmsSubLength;
+                    const double sub = rmsAccum[(size_t) k] / (double) rmsSubLength;
+                    // first block after a reset starts from the signal itself (no slow climb from silence)
+                    rmsEnergy[(size_t) k] = rmsFilled == 0 ? sub : rmsEnergy[(size_t) k] + rmsAlpha * (sub - rmsEnergy[(size_t) k]);
                     rmsAccum[(size_t) k] = 0.0;
                 }
-                rmsRingPos = (rmsRingPos + 1) % kRmsRing;
-                rmsFilled = std::min (rmsFilled + 1, kRmsRing);
+                rmsFilled = 1;
                 rmsPos = 0;
             }
 
@@ -203,11 +212,7 @@ public:
 
         if (rmsFilled > 0)
         {
-            double e[4] = { 0, 0, 0, 0 };
-            for (int k = 0; k < 4; ++k)
-                for (int j = 0; j < rmsFilled; ++j)
-                    e[k] += rmsRing[(size_t) k][(size_t) j];
-            for (auto& v : e) v /= (double) rmsFilled;
+            const double e[4] = { rmsEnergy[0], rmsEnergy[1], rmsEnergy[2], rmsEnergy[3] };
             readings.rmsDb[0] = gainToDb (std::sqrt (e[0]));
             readings.rmsDb[1] = gainToDb (std::sqrt (e[1]));
             readings.rmsStereoDb = gainToDb (std::sqrt (0.5 * (e[0] + e[1])));
@@ -288,15 +293,17 @@ private:
         out[3] = f[5].process (h2);
     }
 
-    static constexpr int kRmsRing = 30;
+    static constexpr double kRmsTimeConstant = 0.6;   // seconds
+    double rmsAlpha = 0.016;
+    std::array<double, 4> rmsEnergy {};
+    void clearRmsState() noexcept { rmsEnergy.fill (0.0); rmsAccum.fill (0.0); rmsPos = 0; rmsFilled = 0; }
 
     double fs = 48000.0;
     LoudnessMeter loudness;
     TruePeakMeter truePeak;
 
-    int rmsSubLength = 480, rmsPos = 0, rmsRingPos = 0, rmsFilled = 0;
+    int rmsSubLength = 480, rmsPos = 0, rmsFilled = 0;
     std::array<double, 4> rmsAccum {};
-    std::array<std::array<double, kRmsRing>, 4> rmsRing {};
 
     double corrAlpha = 0.0001;
     bool classicCorrelation = true;

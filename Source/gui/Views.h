@@ -115,10 +115,15 @@ private:
     juce::Rectangle<float> resetArea;   // big windows: clicking the number boxes resets the analysis
 
     void drawBar (juce::Graphics&, juce::Rectangle<float> r, float level, float hold, float accentFrom, bool silverOnly, juce::Colour accent);
-    void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float topDb, float dynamicDb);
-    /** Dynamic columns use their own scale: 0 to dynamicRangeDb over the upper part of the meter. */
-    static constexpr float dynamicRangeDb = 12.0f, dynamicScaleFraction = 0.62f;
-    static float dynamicY (juce::Rectangle<float> r, float dbBelowZero);
+    void drawDynamic (juce::Graphics&, juce::Rectangle<float> r, float anchorDb, float dynamicDb, bool show);
+    void drawDynamicLabels (juce::Graphics&, juce::Rectangle<float> lab, juce::Rectangle<float> col, float anchorDb, bool rightAligned);
+    /** bx_meter style RMS channel: RMS bar with a red recent-max mark, plus a thin peak strip on
+        its outer side (white, orange from -6 dB, red from -1 dB) with the peak line on top. */
+    void drawRmsChannel (juce::Graphics&, juce::Rectangle<float> bar, int channel, bool stripOnLeft);
+    void drawPeakStrip (juce::Graphics&, juce::Rectangle<float> r, float level, float hold);
+    /** Dynamic scale, zoomed like bx_meter's: 0.44 x the meter's dB spacing, hanging from the anchor. */
+    static constexpr float kDynamicZoom = 0.44f;
+    float dynamicY (juce::Rectangle<float> r, float anchorDb, float dbBelowAnchor) const;
     Kind kind;
     float scaleBottom = -24.0f;   // follows the family's scale setting (-24 or -48)
     int scaleStep = 3;

@@ -127,7 +127,8 @@ void PeaceMonitorProcessor::processInternal (juce::AudioBuffer<SampleType>& buff
     for (int c = numIn; c < numOut; ++c) buffer.clear (c, 0, numSamples);
     if (numSamples == 0 || numIn == 0) return;
 
-    // ---- Transport: optional reset when playback starts
+    // ---- Transport: optional reset when playback starts. When it stops, the meters fall with
+    //      their own ballistics (RMS ~7 dB/s), like bx_meter.
     if (autoResetParam->load() > 0.5f)
         if (auto* ph = getPlayHead())
             if (auto pos = ph->getPosition())

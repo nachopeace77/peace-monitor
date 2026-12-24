@@ -218,20 +218,61 @@ void LevelMeterPanel::drawBar (juce::Graphics& g, juce::Rectangle<float> r, floa
     }
 }
 
-void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float topDb, float dynamicDb)
+void LevelMeterPanel::drawPeakStrip (juce::Graphics& g, juce::Rectangle<float> r, float level, float hold)
 {
-    // Dynamic (peak - RMS) drawn like bx_meter: a band that floats on its own zoomed scale
-    // (0 to -12 dB over the upper part of the meter). Its top follows the peak level and its
-    // length is the dynamic, so the bottom sits at the RMS. Silence / dither: nothing drawn.
+    auto dbToY = [&] (float db) { return juce::jmap (juce::jlimit (scaleBottom, scaleTop, db), scaleTop, scaleBottom, r.getY(), r.getBottom()); };
+    auto colourFor = [] (float db)
+    {
+        if (db > -1.0f) return juce::Colour (0xffe8433a);   // red near 0 dBFS
+        if (db > -6.0f) return juce::Colour (0xffeb9a2e);   // orange approaching 0
+        return juce::Colour (0xffd9d9dc);                   // white
+    };
+    g.setColour (juce::Colour (0xff101012));
+    g.fillRect (r.expanded (1.0f, 2.0f));
+    const float segH = 3.0f, pitch = 4.5f;
+    for (float y = r.getBottom() - segH; y >= r.getY() - 0.1f; y -= pitch)
+    {
+        const float db = juce::jmap (y + segH * 0.5f, r.getY(), r.getBottom(), scaleTop, scaleBottom);
+        g.setColour (db <= level ? colourFor (db) : juce::Colour (0xff1b1b1e));
+        g.fillRect (r.getX(), y, r.getWidth(), segH);
+    }
+    if (hold > scaleBottom)   // peak line
+    {
+        g.setColour (hold > -1.0f ? juce::Colour (0xffe8433a) : juce::Colour (0xfff2f2f4));
+        g.fillRect (r.getX() - 1.0f, dbToY (hold) - 1.0f, r.getWidth() + 2.0f, 2.0f);
+    }
+}
+
+void LevelMeterPanel::drawRmsChannel (juce::Graphics& g, juce::Rectangle<float> bar, int c, bool stripOnLeft)
+{
+    const float stripW = large ? 6.0f : 4.0f, gap = large ? 3.0f : 2.0f;
+    auto strip = stripOnLeft ? juce::Rectangle<float> (bar.getX() - gap - stripW, bar.getY(), stripW, bar.getHeight())
+                             : juce::Rectangle<float> (bar.getRight() + gap, bar.getY(), stripW, bar.getHeight());
+    drawBar (g, bar, hub.rmsDb (c), -150.f, 6.0f, true, gold);
+    const float h = hub.rmsHold[c];
+    if (h > scaleBottom && h > hub.rmsDb (c) + 0.05f)
+    {
+        const float y = juce::jmap (juce::jlimit (scaleBottom, scaleTop, h), scaleTop, scaleBottom, bar.getY(), bar.getBottom());
+        g.setColour (juce::Colour (0xffe8433a));
+        g.fillRect (bar.getX(), y - 1.0f, bar.getWidth(), 2.0f);
+    }
+    drawPeakStrip (g, strip, hub.bxPeak[c], hub.peak[c].hold);
+}
+
+void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, float anchorDb, float dynamicDb, bool show)
+{
+    // Dynamic (peak - RMS) drawn like bx_meter: the band hangs from the anchor (Float: the peak
+    // level on the meter scale, so it moves with the music and falls on pause; Float off: 0 dB)
+    // on a zoomed Dynamic scale. Peak under the RMS, silence, dither: no band.
     g.setColour (well);
     g.fillRect (r);
     g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.drawRect (r, 1.0f);
 
-    if (topDb < -99.f) return;
+    if (! show || anchorDb < -99.f || dynamicDb < 0.05f) return;
     const auto inner = r.reduced (1.0f);
-    const float yTop = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, -topDb));
-    const float yEnd = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, -topDb + juce::jmax (0.0f, dynamicDb)));
+    const float yTop = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, anchorDb, 0.0f));
+    const float yEnd = juce::jlimit (inner.getY(), inner.getBottom(), dynamicY (r, anchorDb, dynamicDb));
     if (yEnd - yTop < 1.0f) return;
     auto col = juce::Rectangle<float>::leftTopRightBottom (inner.getX(), yTop, inner.getRight(), yEnd);
     g.setGradientFill (juce::ColourGradient (goldLight, 0, col.getY(), gold, 0, col.getBottom(), false));
@@ -244,12 +285,28 @@ void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, 
     g.fillRect (col.getX(), col.getBottom() - 1.5f, col.getWidth(), 1.5f);  // RMS edge
 }
 
-float LevelMeterPanel::dynamicY (juce::Rectangle<float> r, float dbBelowZero)
+float LevelMeterPanel::dynamicY (juce::Rectangle<float> r, float anchorDb, float dbBelowAnchor) const
 {
-    // Linear zoomed scale: 0 dB at the top, dynamicRangeDb at dynamicScaleFraction of the height,
-    // continuing at the same rate down to the bottom of the column.
-    const float h = r.getHeight() * dynamicScaleFraction;
-    return r.getY() + h * juce::jmax (0.0f, dbBelowZero) / dynamicRangeDb;
+    // anchor on the meter scale; the Dynamic scale below it is zoomed like bx_meter's
+    // (0.44 x the meter's dB spacing), so 0, -3 ... -12 move together with the anchor
+    const float perDb = r.getHeight() / (scaleTop - scaleBottom);
+    const float y0 = r.getY() + (scaleTop - juce::jlimit (scaleBottom - 60.0f, scaleTop, anchorDb)) * perDb;
+    return y0 + kDynamicZoom * perDb * juce::jmax (0.0f, dbBelowAnchor);
+}
+
+void LevelMeterPanel::drawDynamicLabels (juce::Graphics& g, juce::Rectangle<float> lab, juce::Rectangle<float> col,
+                                         float anchorDb, bool rightAligned)
+{
+    if (anchorDb < -99.f) return;
+    g.setColour (dim);
+    for (int db = 0; db <= 12; db += 3)
+    {
+        const float y = dynamicY (col, anchorDb, (float) db);
+        if (y < col.getY() - 2.0f || y > col.getBottom() - 4.0f) continue;   // only inside the column
+        const auto t = db == 0 ? juce::String ("0") : "-" + juce::String (db);
+        g.drawText (t, juce::Rectangle<float> (rightAligned ? lab.getX() - 2.0f : lab.getX() + 1.0f, y - 6.0f, lab.getWidth() + 1.0f, 12.0f),
+                    rightAligned ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
+    }
 }
 
 LevelMeterPanel::LevelMeterPanel (AnalysisHub& h, Kind k) : HubView (h), kind (k)
@@ -540,18 +597,12 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
     auto labL = group.removeFromLeft (lab), labR = group.removeFromRight (lab);
     auto dLc = group.removeFromLeft (dw), dRc = group.removeFromRight (dw);
     g.setFont (regular (11.0f));
-    for (int db = 0; db <= (int) dynamicRangeDb; db += 3)
-    {
-        const float y = dynamicY (dLc, (float) db);
-        const auto s = db == 0 ? juce::String ("0") : "-" + juce::String (db);
-        g.setColour (dim);
-        g.drawText (s, juce::Rectangle<float> (labL.getX() - 2.0f, y - 6.0f, labL.getWidth() + 1.0f, 12.0f), juce::Justification::centredRight, false);
-        g.drawText (s, juce::Rectangle<float> (labR.getX() + 1.0f, y - 6.0f, labR.getWidth() + 1.0f, 12.0f), juce::Justification::centredLeft, false);
-    }
-    drawBar (g, lBar, hub.rmsDb (0), hub.peak[0].hold, 6.0f, true, gold);
-    drawBar (g, rBar, hub.rmsDb (1), hub.peak[1].hold, 6.0f, true, gold);
-    drawDynamic (g, dLc, dynamicTop (0), hub.dynamic[0]);
-    drawDynamic (g, dRc, dynamicTop (1), hub.dynamic[1]);
+    drawDynamicLabels (g, labL, dLc, dynamicTop (0), true);    // the Dynamic scale moves with the peak (Float)
+    drawDynamicLabels (g, labR, dRc, dynamicTop (1), false);
+    drawRmsChannel (g, lBar, 0, true);
+    drawRmsChannel (g, rBar, 1, false);
+    drawDynamic (g, dLc, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);
+    drawDynamic (g, dRc, dynamicTop (1), hub.dynamic[1], hub.dynActive[1]);
     if (showGuideLine())   // gold RMS target line, over both bars but not across the Dynamic columns
     {
         const float tdb = hub.processor.getRmsTarget();
@@ -632,9 +683,10 @@ void LevelMeterPanel::paintLargeLufs (juce::Graphics& g)
     auto group = bars.withSizeKeepingCentre (bw * 3.0f + gap * 2.0f, bars.getHeight());
     juce::Rectangle<float> bar[3];
     for (int i = 0; i < 3; ++i) bar[i] = group.withX (group.getX() + (bw + gap) * (float) i).withWidth (bw);
-    drawBar (g, bar[0], rd.integrated.load(), -150.f, target, false, gold);
-    drawBar (g, bar[1], rd.shortTerm.load(), rd.maxShortTerm.load(), target, false, gold);
-    drawBar (g, bar[2], rd.momentary.load(), rd.maxMomentary.load(), target, false, gold);
+    // same colours as the big RMS window (bx_meter): white, orange from -6, red from -1
+    drawPeakStrip (g, bar[0], rd.integrated.load(), -150.f);
+    drawPeakStrip (g, bar[1], rd.shortTerm.load(), rd.maxShortTerm.load());
+    drawPeakStrip (g, bar[2], rd.momentary.load(), rd.maxMomentary.load());
     if (showGuideLine()) drawGuideLine (g, target, bar[0], bar[2]);
 
     const char* shortNames[] = { "INT", "SHORT", "MOM" };
@@ -708,8 +760,8 @@ void LevelMeterPanel::paintLargeTruePeak (juce::Graphics& g)
     const float bw = 34.0f, gap = juce::jmax (40.0f, juce::jmin (86.0f, bars.getWidth() - bw * 2.0f));
     auto group = bars.withSizeKeepingCentre (juce::jmin (bars.getWidth(), bw * 2.0f + gap), bars.getHeight());
     auto lBar = group.removeFromLeft (bw), rBar = group.removeFromRight (bw);
-    drawBar (g, lBar, hub.truePeak[0].level, hub.truePeak[0].hold, limit, true, alert);
-    drawBar (g, rBar, hub.truePeak[1].level, hub.truePeak[1].hold, limit, true, alert);
+    drawPeakStrip (g, lBar, hub.truePeak[0].level, hub.truePeak[0].hold);   // bx_meter colours, like the big RMS
+    drawPeakStrip (g, rBar, hub.truePeak[1].level, hub.truePeak[1].hold);
     if (showGuideLine()) drawGuideLine (g, limit, lBar, rBar);
 
     g.setColour (silver);
@@ -722,7 +774,7 @@ float LevelMeterPanel::dynamicTop (int c) const
 {
     // Float on: the band hangs from the (smoothed) peak. Off: it hangs from 0 dB, like before.
     if (hub.processor.dynFloat.load()) return hub.dynTop[c];
-    return hub.dynActive[c] ? 0.0f : -150.0f;
+    return 0.0f;
 }
 
 void LevelMeterPanel::ExpandButton::paintButton (juce::Graphics& g, bool over, bool down)
@@ -940,18 +992,12 @@ void LevelMeterPanel::paint (juce::Graphics& g)
             auto dL = group.removeFromLeft (dw), dR = group.removeFromRight (dw);
             // dynamic scale 0, -3, -6, -9, -12 on both sides of the Dynamic columns
             g.setFont (regular (9.5f));
-            for (int db = 0; db <= (int) dynamicRangeDb; db += 3)
-            {
-                const float y = dynamicY (dL, (float) db);
-                const auto s = db == 0 ? juce::String ("0") : "-" + juce::String (db);
-                g.setColour (dim);
-                g.drawText (s, juce::Rectangle<float> (labL.getX() - 2.0f, y - 6.0f, labL.getWidth() + 1.0f, 12.0f), juce::Justification::centredRight, false);
-                g.drawText (s, juce::Rectangle<float> (labR.getX() + 1.0f, y - 6.0f, labR.getWidth() + 1.0f, 12.0f), juce::Justification::centredLeft, false);
-            }
-            drawBar (g, lBar, hub.rmsDb (0), hub.peak[0].hold, 6.0f, true, gold);
-            drawBar (g, rBar, hub.rmsDb (1), hub.peak[1].hold, 6.0f, true, gold);
-            drawDynamic (g, dL, dynamicTop (0), hub.dynamic[0]);
-            drawDynamic (g, dR, dynamicTop (1), hub.dynamic[1]);
+            drawDynamicLabels (g, labL, dL, dynamicTop (0), true);
+            drawDynamicLabels (g, labR, dR, dynamicTop (1), false);
+            drawRmsChannel (g, lBar, 0, true);
+            drawRmsChannel (g, rBar, 1, false);
+            drawDynamic (g, dL, dynamicTop (0), hub.dynamic[0], hub.dynActive[0]);
+            drawDynamic (g, dR, dynamicTop (1), hub.dynamic[1], hub.dynActive[1]);
             // RMS target: gold line over both bars (not across the Dynamic columns), arrow on the right
             if (guide)
             {

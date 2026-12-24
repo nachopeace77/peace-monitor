@@ -318,7 +318,7 @@ private:
                   spectrum { "Spectrum & Tonal Balance" }, stereo { "Stereo & Monitoring" };
     juce::Slider x1, x2, x3, customLufs, customTp, slope, corrAlert;
     juce::TextButton defaultsButton { "Restore Default Crossovers" };
-    juce::ComboBox platform, genre, mode, speed, smoothing, rmsMode, numRefresh, corrMode, rmsScale;
+    juce::ComboBox platform, genre, mode, speed, smoothing, rmsMode, numRefresh, corrMode, rmsScale, dynPeak;
     juce::ToggleButton autoReset { "Reset on playback start" }, autoGain { "Vectorscope auto gain" },
                        peakHold { "Peak hold" }, mono { "Mono monitoring" };
     juce::OwnedArray<SliderAttachment> sliderAtts;

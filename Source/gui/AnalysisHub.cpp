@@ -359,7 +359,16 @@ void AnalysisHub::updateBars (double dt)
         // bx_meter's Dynamic does not use the sample peak: measured live, sharp transients (hi-hats)
         // barely raise it. It behaves like a short-window (10 ms) level, AES-scaled, released 20 dB/s.
         {
-            const float sp = pm::gainToDb (readings.shortPeakPending[(size_t) c].exchange (0.0f));
+            int mode = 2;
+            if (auto* prm = processor.getState().getRawParameterValue (ParamIDs::dynPeak)) mode = (int) prm->load();
+            float lin = 0.0f;
+            for (int w = 0; w < pm::MeterReadings::kShortWins; ++w)
+            {
+                const float v = readings.shortPeakPending[(size_t) w][(size_t) c].exchange (0.0f);
+                if (w == mode - 1) lin = v;
+            }
+            if (mode == 0) lin = pkLin;
+            const float sp = pm::gainToDb (lin);
             shortPk[c] = sp >= shortPk[c] ? sp : juce::jmax (sp, shortPk[c] - (float) (dt * 20.0));
         }
         const float raw = shortPk[c] - rmsAes;

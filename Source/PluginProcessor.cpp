@@ -85,6 +85,9 @@ APVTS::ParameterLayout PeaceMonitorProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::rmsScale, 1 }, "RMS Meter Scale",
                                                         StringArray { "0 to -24 dB", "0 to -48 dB" }, 0,
                                                         AudioParameterChoiceAttributes().withAutomatable (false)));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::dynPeak, 1 }, "Dynamic Peak (test)",
+                                                        StringArray { "Sample peak", "0.5 ms", "1 ms", "2 ms", "3 ms", "5 ms" }, 2,
+                                                        AudioParameterChoiceAttributes().withAutomatable (false)));
     return layout;
 }
 

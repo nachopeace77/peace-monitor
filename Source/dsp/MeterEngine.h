@@ -42,7 +42,10 @@ struct MeterReadings
 
     std::array<std::atomic<float>, 2> peakPending {};    // linear, max since last GUI read
     std::array<std::atomic<float>, 2> truePeakPending {};
-    std::array<std::atomic<float>, 2> shortPeakPending {}; // linear, max 10 ms RMS x sqrt2 since last GUI read (bx_meter's Dynamic peak)
+    // Dynamic-peak calibration (test builds): max short-window RMS x sqrt2 since last GUI read,
+    // windows 0.5 / 1 / 2 / 3 / 5 ms, L and R
+    static constexpr int kShortWins = 5;
+    std::array<std::array<std::atomic<float>, 2>, kShortWins> shortPeakPending {};
     std::array<std::atomic<float>, 2> peakMax {};        // linear, since reset
     std::array<std::atomic<float>, 2> truePeakMax {};
 
@@ -58,7 +61,7 @@ struct MeterReadings
         for (auto& v : rmsDb) v = -150.f;
         for (auto& v : peakPending) v = 0.f;
         for (auto& v : truePeakPending) v = 0.f;
-        for (auto& v : shortPeakPending) v = 0.f;
+        for (auto& w : shortPeakPending) for (auto& v : w) v = 0.f;
         for (auto& v : peakMax) v = 0.f;
         for (auto& v : truePeakMax) v = 0.f;
         for (auto& v : bandCorrelation) v = 0.f;
@@ -77,6 +80,14 @@ public:
         loudness.prepare (fs);
         truePeak.prepare (fs);
         rmsSubLength = std::max (1, (int) std::lround (fs * 0.01));     // 10 ms
+        {
+            const double ms[MeterReadings::kShortWins] = { 0.5, 1.0, 2.0, 3.0, 5.0 };
+            for (int w = 0; w < MeterReadings::kShortWins; ++w)
+            {
+                shortLen[(size_t) w] = std::max (1, (int) std::lround (fs * ms[w] * 0.001));
+                shortPos[(size_t) w] = 0; shortAcc[(size_t) w] = { 0.0, 0.0 };
+            }
+        }
         // RMS ballistics measured against bx_meter: one-pole average of the signal energy with a
         // ~0.45 s time constant (falls about 9.6 dB/s when the music stops, settles in ~1.3 s).
         rmsAlpha = 1.0 - std::exp (-((double) rmsSubLength / fs) / kRmsTimeConstant);
@@ -162,6 +173,19 @@ public:
         for (int i = 0; i < numSamples; ++i)
         {
             const double xl = l[i], xr = r[i];
+            for (int w = 0; w < MeterReadings::kShortWins; ++w)
+            {
+                auto& acc = shortAcc[(size_t) w];
+                acc[0] += xl * xl; acc[1] += xr * xr;
+                if (++shortPos[(size_t) w] >= shortLen[(size_t) w])
+                {
+                    const double inv = 2.0 / (double) shortLen[(size_t) w];
+                    atomicMax (readings.shortPeakPending[(size_t) w][0], (float) std::sqrt (acc[0] * inv));
+                    atomicMax (readings.shortPeakPending[(size_t) w][1], (float) std::sqrt (acc[1] * inv));
+                    acc = { 0.0, 0.0 };
+                    shortPos[(size_t) w] = 0;
+                }
+            }
             pk[0] = std::max (pk[0], (float) std::abs (xl));
             pk[1] = std::max (pk[1], (float) std::abs (xr));
 
@@ -175,7 +199,6 @@ public:
                 for (int k = 0; k < 4; ++k)
                 {
                     const double sub = rmsAccum[(size_t) k] / (double) rmsSubLength;
-                    if (k < 2) atomicMax (readings.shortPeakPending[(size_t) k], (float) std::sqrt (2.0 * sub));
                     // first block after a reset starts from the signal itself (no slow climb from silence)
                     rmsEnergy[(size_t) k] = rmsFilled == 0 ? sub : rmsEnergy[(size_t) k] + rmsAlpha * (sub - rmsEnergy[(size_t) k]);
                     rmsAccum[(size_t) k] = 0.0;
@@ -306,6 +329,8 @@ private:
     TruePeakMeter truePeak;
 
     int rmsSubLength = 480, rmsPos = 0, rmsFilled = 0;
+    std::array<int, MeterReadings::kShortWins> shortLen {}, shortPos {};
+    std::array<std::array<double, 2>, MeterReadings::kShortWins> shortAcc {};
     std::array<double, 4> rmsAccum {};
 
     double corrAlpha = 0.0001;

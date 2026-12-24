@@ -28,6 +28,7 @@ namespace ParamIDs
     inline constexpr const char* corrMode      = "corrMode";
     inline constexpr const char* rmsTarget     = "rmsTarget";
     inline constexpr const char* rmsScale      = "rmsScale";
+    inline constexpr const char* dynPeak       = "dynPeak";   // test builds: Dynamic peak detector calibration
 }
 
 class PeaceMonitorProcessor final : public juce::AudioProcessor

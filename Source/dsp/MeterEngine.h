@@ -264,8 +264,9 @@ private:
             if (l != 0.0 || r != 0.0)
             {
                 // normalised to a fast running level, so quiet passages count as much as loud ones
-                const double x = std::tanh (3.0 * l / std::sqrt (fl + 1.0e-20));
-                const double y = std::tanh (3.0 * r / std::sqrt (fr + 1.0e-20));
+                const double nl = l / std::sqrt (fl + 1.0e-20), nr = r / std::sqrt (fr + 1.0e-20);
+                const double x = std::tanh (3.0 * nl);
+                const double y = std::tanh (3.0 * nr);
                 sx += a * (x * x - sx);
                 sy += a * (y * y - sy);
                 sxy += a * (x * y - sxy);
@@ -273,14 +274,17 @@ private:
         }
         double value (bool classic) const noexcept
         {
+            const double d = std::sqrt (ll * rr);
+            const double pearson = d < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, lr / d));
             if (classic)
             {
+                // measured live (test 20): the soft limiter alone still read ~0.1 under bx_meter in loud
+                // and soft parts, a plain product ~0.12 over -> 60 / 40 blend lands on bx_meter.
                 const double ds = std::sqrt (sx * sy);
-                return ds < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, sxy / ds));
+                const double soft = ds < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, sxy / ds));
+                return 0.6 * soft + 0.4 * pearson;
             }
-            const double d = std::sqrt (ll * rr);
-            if (d < 1.0e-12) return 0.0;
-            return std::max (-1.0, std::min (1.0, lr / d));
+            return pearson;
         }
     };
 

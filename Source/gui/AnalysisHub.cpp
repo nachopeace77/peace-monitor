@@ -344,11 +344,7 @@ void AnalysisHub::updateBars (double dt)
             if (db >= stripPeak[c]) { stripPeak[c] = db; stripAge[c] = 0.0; }
             else if ((stripAge[c] += dt) > 0.05) stripPeak[c] = juce::jmax (db, stripPeak[c] - (float) (dt * 40.0));
 
-            const float inLin = peak[c].level > -140.f ? juce::Decibels::decibelsToGain (peak[c].level) : 0.0f;
-            if (inLin >= bxPeakLin[c]) { bxPeakLin[c] = inLin; bxPeakRef[c] = inLin; bxPeakAge[c] = 0.0; }
-            else if ((bxPeakAge[c] += dt) > 0.2)
-                bxPeakLin[c] = juce::jmax (inLin, bxPeakLin[c] - bxPeakRef[c] * 0.45f * (float) dt);
-            bxPeak[c] = bxPeakLin[c] > 1.0e-7f ? pm::gainToDb (bxPeakLin[c]) : -150.f;
+            // (Float scale anchor is computed below, after the Dynamic value)
         }
         updateBar (truePeak[c], readings.truePeakPending[(size_t) c].exchange (0.0f), readings.truePeakMax[(size_t) c].load());
 
@@ -364,6 +360,21 @@ void AnalysisHub::updateBars (double dt)
         const float target = active ? raw : 0.0f;
         const float k = (float) (1.0 - std::exp (-dt / 0.5));
         dynamic[c] += k * (target - dynamic[c]);
+        // Float scale anchor ("0" of the Dynamic numbers and top of the band), measured live against
+        // bx_meter at 0.1 s steps in loud and quiet parts and on cuts: it sits about 1-2 dB above
+        // RMS + Dynamic, moves smoothly (no jumps), and when the music drops it holds ~0.4 s and
+        // then slides down ~6.5 dB/s.
+        {
+            const float target = active ? rmsAes + dynamic[c] + 1.0f : -150.f;
+            if (bxPeak[c] < -140.f) { if (target > -140.f) { bxPeak[c] = target; bxPeakAge[c] = 0.0; } }
+            else if (target >= bxPeak[c])
+            {
+                bxPeak[c] += (target - bxPeak[c]) * (float) (1.0 - std::exp (-dt / 0.25));
+                bxPeakAge[c] = 0.0;
+            }
+            else if ((bxPeakAge[c] += dt) > 0.4)
+                bxPeak[c] = juce::jmax (target, bxPeak[c] - (float) (dt * 6.5));
+        }
         const float ka = (float) (1.0 - std::exp (-dt / 0.1));    // band top follows the number scale (measured: they stay together)
         dynTop[c] = bxPeak[c] < -140.f ? -150.f
                                        : (dynTop[c] < -140.f ? bxPeak[c] : dynTop[c] + ka * (bxPeak[c] - dynTop[c]));

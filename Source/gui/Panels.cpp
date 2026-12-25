@@ -655,7 +655,7 @@ MainPage::MainPage (AnalysisHub& h)
     for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
         m->setOnExpand ([this] (LevelMeterPanel::Kind k) { if (onShowSolo) onShowSolo ((int) k); });
     scopeHiddenFlag = &h.processor.scopeHidden;
-    scope.onClose = [this] { setScopeHidden (true); };
+    bands.onToggleScope = [this] { setScopeHidden (scope.isVisible()); };
     setScopeHidden (h.processor.scopeHidden.load());
    #if PEACE_SNAPSHOT
     if (auto* s = std::getenv ("PEACE_SLOTS"))   // e.g. "2,3": preview of other panel choices
@@ -700,8 +700,7 @@ void MainPage::resized()
 void MainPage::setScopeHidden (bool hidden)
 {
     scope.setVisible (! hidden);
-    if (hidden) bands.onRestoreScope = [this] { setScopeHidden (false); };
-    else bands.onRestoreScope = nullptr;
+    bands.expanded = hidden;
     if (scopeHiddenFlag != nullptr) *scopeHiddenFlag = hidden;
     resized();
     repaint();

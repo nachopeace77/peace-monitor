@@ -1461,12 +1461,12 @@ void VuMeterView::mouseUp (const juce::MouseEvent& e)
 //==============================================================================
 void BandCorrelationView::mouseUp (const juce::MouseEvent& e)
 {
-    if (onRestoreScope && restoreArea().contains (e.position)) onRestoreScope();
+    if (onToggleScope && restoreArea().contains (e.position)) onToggleScope();
 }
 
 void BandCorrelationView::mouseMove (const juce::MouseEvent& e)
 {
-    const bool o = onRestoreScope != nullptr && restoreArea().contains (e.position);
+    const bool o = onToggleScope != nullptr && restoreArea().contains (e.position);
     setMouseCursor (o ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     if (o != overRestore) { overRestore = o; repaint(); }
 }
@@ -1477,21 +1477,18 @@ void BandCorrelationView::paint (juce::Graphics& g)
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (16.0f, 10.0f);
     drawPanelTitle (g, b.removeFromTop (26.0f), "4-Band Correlation", juce::Justification::centred);
-    if (onRestoreScope)
+    if (onToggleScope)
     {
-        // "+ VECTORSCOPE" pill, top right: brings the closed vectorscope back
-        const auto pill = restoreArea();
-        juce::ColourGradient pg (juce::Colour (0xff2a2418), pill.getX(), pill.getY(), juce::Colour (0xff17140e), pill.getX(), pill.getBottom(), false);
-        g.setGradientFill (pg);
-        g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
-        g.setColour (gold.withAlpha (overRestore ? 0.95f : 0.55f));
-        g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() * 0.5f, 1.0f);
-        const auto ic = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ pill.getX() + 15.0f, pill.getCentreY() });
-        g.setColour (overRestore ? goldLight : gold);
-        g.drawEllipse (ic, 1.1f);
-        g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre (ic.getCentre()));
-        g.setFont (medium (10.5f, 0.10f));
-        g.drawText (lang::upper (tr ("Vectorscope")), pill.withTrimmedLeft (25.0f).withTrimmedRight (10.0f), juce::Justification::centredLeft, false);
+        // small +/- in a thin rounded square: "+" = make this panel big (closes the vectorscope),
+        // "-" = make it small again (brings the vectorscope back)
+        const auto r = restoreArea();
+        if (overRestore) { g.setColour (gold.withAlpha (0.12f)); g.fillRoundedRectangle (r, 4.0f); }
+        g.setColour (overRestore ? gold : dim.withAlpha (0.85f));
+        const auto c0 = r.getCentre();
+        const auto sq = juce::Rectangle<float> (14.0f, 14.0f).withCentre (c0);
+        g.drawRoundedRectangle (sq, 3.0f, 1.0f);
+        g.drawLine (c0.x - 3.5f, c0.y, c0.x + 3.5f, c0.y, 1.2f);
+        if (! expanded) g.drawLine (c0.x, c0.y - 3.5f, c0.x, c0.y + 3.5f, 1.2f);
     }
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillRect (b.getX(), b.getY() + 2.0f, b.getWidth(), 1.0f);

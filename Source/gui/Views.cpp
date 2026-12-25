@@ -124,14 +124,14 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float x0,
     g.fillRect (x0 - 1.0f, in.getY(), 2.0f, in.getHeight());
 
     // value marker: thicker, bright, with a soft glow
-    const float mw = 4.0f;
+    const float mw = juce::jmax (4.0f, r.getHeight() * 0.55f);           // bx_meter: marker about as wide as 2 LEDs
     auto m = juce::Rectangle<float> (xv - mw * 0.5f, r.getY() + 1.0f, mw, r.getHeight() - 2.0f);
     g.setColour (marker.withAlpha (0.35f));
     g.fillRoundedRectangle (m.expanded (2.0f, 0.5f), 2.0f);
     g.setColour (marker);
     g.fillRoundedRectangle (m, 1.5f);
     g.setColour (juce::Colours::white.withAlpha (0.55f));
-    g.fillRect (m.getX() + 1.0f, m.getY() + 1.0f, 1.0f, m.getHeight() - 2.0f);
+    g.fillRect (m.getX() + mw * 0.25f, m.getY() + 1.0f, juce::jmax (1.0f, mw * 0.2f), m.getHeight() - 2.0f);
 }
 
 void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill)
@@ -624,9 +624,9 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
         g.setColour (silver);
         g.setFont (medium (10.5f, 0.08f));
         g.drawText ("BALANCE", head, juce::Justification::centred, false);
-        b.removeFromTop (3.0f);
-        viewhelpers::drawBalanceBar (g, b.removeFromTop (12.0f).reduced (1.0f, 0.0f), hub.balanceSmooth, false);
-        b.removeFromTop (8.0f);
+        b.removeFromTop (2.0f);
+        viewhelpers::drawBalanceBar (g, b.removeFromTop (16.0f).reduced (1.0f, 0.0f), hub.balanceSmooth, false);   // bx_meter height
+        b.removeFromTop (5.0f);
     }
 
     // ---- overall correlation, like bx_meter:   -1   CORRELATION   +1  /  bar
@@ -639,10 +639,10 @@ void LevelMeterPanel::paintLargeRms (juce::Graphics& g)
         g.setColour (silver);
         g.setFont (medium (10.5f, 0.08f));
         g.drawText ("CORRELATION", head, juce::Justification::centred, false);
-        b.removeFromTop (3.0f);
-        viewhelpers::drawCorrelationBar (g, b.removeFromTop (12.0f).reduced (1.0f, 0.0f), hub.corrSmooth,
+        b.removeFromTop (2.0f);
+        viewhelpers::drawCorrelationBar (g, b.removeFromTop (16.0f).reduced (1.0f, 0.0f), hub.corrSmooth,
                                          1.0f /* no minimum arrow here, like bx_meter */, param (ParamIDs::corrAlert), true);
-        b.removeFromTop (10.0f);
+        b.removeFromTop (7.0f);
     }
     const float labW = 32.0f, boxW = juce::jmin (58.0f, (b.getWidth() - 2.0f * labW - 52.0f) * 0.5f);
     const float rowH = 22.0f;

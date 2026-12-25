@@ -98,72 +98,91 @@ juce::String bandName (int b)
     return tr (n[juce::jlimit (0, 3, b)]);
 }
 
-// LED track copied from bx_meter, measured in screen pixels: a thin light-grey frame 15 px tall,
-// 1 px LEDs every 5 px (13 px tall, brightest a third of the way down = round look), a marked
-// centre slot (two LEDs 5 px apart, faint fill, brighter frame above and below) and one marker
-// with a 4 px bright core and soft edges. Everything is snapped to physical pixels.
+// Physical-pixel grid of the component being painted (set by PixelGridScope), so 1 px LEDs stay
+// 1 px sharp even when the window is scaled.
+static struct { float ox = 0.0f, oy = 0.0f, s = 1.0f; bool set = false; } pixelGrid;
+
+PixelGridScope::PixelGridScope (const juce::Component& c)
+{
+    const float S = juce::jmax (0.25f, juce::Component::getApproximateScaleFactorForComponent (&c));
+    auto* top = c.getTopLevelComponent();
+    const auto o  = top != nullptr ? top->getLocalPoint (&c, juce::Point<float>()) : juce::Point<float>();
+    const auto o1 = top != nullptr ? top->getLocalPoint (&c, juce::Point<float> (1.0f, 1.0f)) : juce::Point<float> (1.0f, 1.0f);
+    const float local = juce::jmax (0.01f, o1.x - o.x);
+    const float disp = S / local;                       // desktop / display scale
+    pixelGrid.ox = o.x * disp; pixelGrid.oy = o.y * disp; pixelGrid.s = S; pixelGrid.set = true;
+}
+PixelGridScope::~PixelGridScope() { pixelGrid.set = false; }
+
+// LED track copied from bx_meter, measured on screen in native pixels: 1 px light-grey frame,
+// 13 px tall 1 px LEDs (brightest a third of the way down = round look), 17 LEDs on each side of
+// a marked centre slot, and a 6 px marker (4 px core) that stays inside the frame.
 static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour marker)
 {
-    const float s  = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    const float px = 1.0f / s;
-    auto snap = [s] (float v) { return std::round (v * s) / s; };
+    const float S  = pixelGrid.set ? pixelGrid.s : juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const float ox = pixelGrid.set ? pixelGrid.ox : 0.0f, oy = pixelGrid.set ? pixelGrid.oy : 0.0f;
+    const float px = 1.0f / S;
+    auto sx = [=] (float v) { return (std::round (ox + v * S) - ox) / S; };
+    auto sy = [=] (float v) { return (std::round (oy + v * S) - oy) / S; };
 
     const float h = 15.0f * px;
-    auto fr = juce::Rectangle<float> (snap (r.getX()), snap (r.getCentreY() - h * 0.5f), snap (r.getWidth()), h);
-    g.setColour (juce::Colour (0xff050506));
+    const float x0 = sx (r.getX()), x1 = sx (r.getRight());
+    const float y0f = sy (r.getCentreY() - h * 0.5f);
+    auto fr = juce::Rectangle<float>::leftTopRightBottom (x0, y0f, x1, y0f + h);
+    g.setColour (juce::Colour (0xff030304));
     g.fillRect (fr);
-    g.setColour (juce::Colour (0xff47474c));                                // thin light frame, like bx_meter
+    g.setColour (juce::Colour (0xff5a5a5f));                               // frame, like bx_meter
     g.fillRect (fr.getX(), fr.getY(), fr.getWidth(), px);
     g.fillRect (fr.getX(), fr.getBottom() - px, fr.getWidth(), px);
     g.fillRect (fr.getX(), fr.getY(), px, fr.getHeight());
     g.fillRect (fr.getRight() - px, fr.getY(), px, fr.getHeight());
 
     const float y0 = fr.getY() + px, ledH = 13.0f * px;
-    const float c  = snap (fr.getCentreX());
-    const float half = snap ((fr.getWidth() - 4.0f * px) * 0.5f);
-    juce::ColourGradient led (juce::Colour (0xff3c3c42), 0, y0, juce::Colour (0xff2a2a2e), 0, y0 + ledH, false);
-    led.addColour (0.12, juce::Colour (0xff5a5a61));
-    led.addColour (0.30, juce::Colour (0xff9b9ba3));
-    led.addColour (0.45, juce::Colour (0xff7c7c84));
-    led.addColour (0.70, juce::Colour (0xff55555c));
+    const float c  = sx (fr.getCentreX());
+    const float half = (fr.getWidth() * 0.5f) - 3.0f * px;
+    // 17 LEDs each side like bx_meter; the spacing grows with the bar width (whole pixels)
+    const float pitch = juce::jmax (3.0f * px, (half - 9.0f * px) / 16.0f);   // each LED snapped to a pixel
+    juce::ColourGradient led (juce::Colour (0xff5d5d62), 0, y0, juce::Colour (0xff5b5b60), 0, y0 + ledH, false);
+    led.addColour (0.25, juce::Colour (0xff858589));
+    led.addColour (0.33, juce::Colour (0xff8a8a8e));
+    led.addColour (0.60, juce::Colour (0xff68686c));
+    led.addColour (0.72, juce::Colour (0xff535357));
+    led.addColour (0.88, juce::Colour (0xff5f5f63));
     g.setGradientFill (led);
-    for (int k = 0; ; ++k)
+    for (int k = 0; k < 17; ++k)
     {
-        const float dx = (8.0f + 5.0f * (float) k) * px;
+        const float dx = 8.0f * px + pitch * (float) k;
         if (dx > half) break;
-        g.fillRect (c - dx, y0, px, ledH);
-        g.fillRect (c + dx - px, y0, px, ledH);
+        g.fillRect (sx (c - dx), y0, px, ledH);
+        g.fillRect (sx (c + dx) - px, y0, px, ledH);
     }
-    // centre slot
+    // centre slot: two LEDs 5 px apart, faint fill, brighter frame above and below
     g.fillRect (c - 3.0f * px, y0, px, ledH);
     g.fillRect (c + 2.0f * px, y0, px, ledH);
     g.setColour (juce::Colours::white.withAlpha (0.10f));
     g.fillRect (c - 2.0f * px, y0, 4.0f * px, ledH);
-    g.setColour (juce::Colour (0xff8e8e95));
+    g.setColour (juce::Colour (0xff9a9a9f));
     g.fillRect (c - 4.0f * px, fr.getY(), 8.0f * px, px);
     g.fillRect (c - 4.0f * px, fr.getBottom() - px, 8.0f * px, px);
 
-    // marker: 4 px bright core, 1 px edges at 65 % and 35 %, soft glow just outside the frame
-    const float xv = snap (c + juce::jlimit (-1.0f, 1.0f, t) * (half - 4.0f * px));
-    g.setColour (marker.withAlpha (0.22f));
-    g.fillRect (xv - 4.0f * px, fr.getY() - 2.0f * px, 8.0f * px, fr.getHeight() + 4.0f * px);
-    juce::ColourGradient core (marker.brighter (0.15f), 0, y0, marker.darker (0.25f), 0, y0 + ledH, false);
-    core.addColour (0.30, marker.brighter (0.5f));
+    // marker: 4 px saturated core, 1 px edges, all inside the frame (nothing above the top line)
+    const float span = 8.0f * px + pitch * 16.0f;
+    const float xv = sx (c + juce::jlimit (-1.0f, 1.0f, t) * span);
+    juce::ColourGradient core (marker.brighter (0.25f), 0, y0, marker.darker (0.15f), 0, y0 + ledH, false);
+    core.addColour (0.30, marker.brighter (0.35f));
+    core.addColour (0.55, marker);
     g.setGradientFill (core);
     g.fillRect (xv - 2.0f * px, y0, 4.0f * px, ledH);
-    g.setColour (marker.withAlpha (0.65f));
+    g.setColour (marker.withAlpha (0.55f));
     g.fillRect (xv - 3.0f * px, y0, px, ledH);
     g.fillRect (xv + 2.0f * px, y0, px, ledH);
-    g.setColour (marker.withAlpha (0.35f));
-    g.fillRect (xv - 4.0f * px, y0, px, ledH);
-    g.fillRect (xv + 3.0f * px, y0, px, ledH);
 }
 
 void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill)
 {
     juce::ignoreUnused (alertThreshold, goldFill);
     // bright gold on the in-phase side, bright red once it crosses to the out-of-phase side
-    const juce::Colour marker = value < 0.0f ? juce::Colour (0xffff4d42) : juce::Colour (0xffffd36a);
+    const juce::Colour marker = value < 0.0f ? juce::Colour (0xfff01e32) : juce::Colour (0xffffc94a);   // bright red like bx_meter
     drawLedTrack (g, r, value, marker);
 
     if (minValue < 0.999f)   // minimum (since reset), only where a caller asks for it
@@ -189,7 +208,7 @@ void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> area, float balan
     auto r = area.reduced (endLetters ? 2.0f : 0.0f, 0.0f);
     // positive = left louder -> marker to the left; bright green while centred, bright gold off-centre
     const bool centred = std::abs (balanceDb) <= 0.5f;
-    drawLedTrack (g, r, -balanceDb / 12.0f, centred ? juce::Colour (0xff4cff7a) : juce::Colour (0xffffd36a));
+    drawLedTrack (g, r, -balanceDb / 12.0f, centred ? juce::Colour (0xff3cf06a) : juce::Colour (0xffffc94a));
 }
 } // namespace viewhelpers
 
@@ -935,6 +954,7 @@ void LevelMeterPanel::ExpandButton::paintButton (juce::Graphics& g, bool over, b
 
 void LevelMeterPanel::paint (juce::Graphics& g)
 {
+    const viewhelpers::PixelGridScope pixelGridScope (*this);
     updateScale();
     if (large)
     {
@@ -1154,6 +1174,7 @@ void LevelMeterPanel::paint (juce::Graphics& g)
 //==============================================================================
 void VectorscopeView::paint (juce::Graphics& g)
 {
+    const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (14.0f, 10.0f);
     drawPanelTitle (g, b.removeFromTop (26.0f), "Stereo Vectorscope", juce::Justification::centred);
@@ -1252,6 +1273,7 @@ void VectorscopeView::paint (juce::Graphics& g)
 //==============================================================================
 void BandCorrelationView::paint (juce::Graphics& g)
 {
+    const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (16.0f, 10.0f);
     drawPanelTitle (g, b.removeFromTop (26.0f), "4-Band Correlation", juce::Justification::centred);
@@ -1767,6 +1789,7 @@ void CorrelationHistoryView::paint (juce::Graphics& g)
 //==============================================================================
 void StereoStatsView::paint (juce::Graphics& g)
 {
+    const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (18.0f, 10.0f);
     drawPanelTitle (g, b.removeFromTop (28.0f), "Stereo Image");

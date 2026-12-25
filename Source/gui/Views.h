@@ -220,6 +220,13 @@ namespace viewhelpers
     void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill = false);
     /** L/R balance bar, +/-12 dB (positive = left louder, drawn towards L). */
     void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb, bool endLetters = true);
+
+    /** While alive, the LED bars snap to the physical pixels of this component (scaled windows too). */
+    struct PixelGridScope
+    {
+        explicit PixelGridScope (const juce::Component& c);
+        ~PixelGridScope();
+    };
 }
 
 //==============================================================================

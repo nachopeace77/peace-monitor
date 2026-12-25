@@ -6,6 +6,15 @@ on:
     tags: [ "v*" ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac_only:
+        description: "Build only the Macs (Windows already published)"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Existing release to add the files to (e.g. v1.4.1); empty = none"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -22,7 +31,7 @@ jobs:
       # Two independent Mac machines (Apple Silicon and Intel pools) build the same universal
       # plugin (arm64 + x86_64), so if one pool is busy the other delivers.
       matrix:
-        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"},{"name":"macOS (Apple Silicon runner)","os":"macos-15","artifact":"PeaceMonitor-VST3-macOS"},{"name":"macOS (Intel runner)","os":"macos-15-intel","artifact":"PeaceMonitor-VST3-macOS-intel-runner"}]' || '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"}]') }}
+        include: ${{ fromJSON(inputs.mac_only && '[{"name":"macOS (Apple Silicon runner)","os":"macos-15","artifact":"PeaceMonitor-VST3-macOS"},{"name":"macOS (Intel runner)","os":"macos-15-intel","artifact":"PeaceMonitor-VST3-macOS-intel-runner"}]' || ((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"},{"name":"macOS (Apple Silicon runner)","os":"macos-15","artifact":"PeaceMonitor-VST3-macOS"},{"name":"macOS (Intel runner)","os":"macos-15-intel","artifact":"PeaceMonitor-VST3-macOS-intel-runner"}]' || '[{"name":"Windows","os":"windows-latest","artifact":"PeaceMonitor-VST3-Windows"}]')) }}
 
     steps:
       - name: Checkout
@@ -96,13 +105,21 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: always() && startsWith(github.ref, 'refs/tags/v')
+    # Tag pushes publish their release; a hand-started run with release_tag adds its files to
+    # that existing release (used to add the Mac installer when the Mac machines were busy).
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           path: artifacts
           merge-multiple: true
+      - name: Anything to publish?
+        id: check
+        run: |
+          mkdir -p artifacts
+          if ls artifacts/*.zip artifacts/*.pkg artifacts/*.exe >/dev/null 2>&1; then echo "has=true" >> "$GITHUB_OUTPUT"; else echo "has=false" >> "$GITHUB_OUTPUT"; fi
       - name: Installer copies with fixed names (for permanent "latest" download links)
         run: |
           cd artifacts
@@ -110,7 +127,9 @@ jobs:
           for f in *-macOS-Installer.pkg;   do [ -e "$f" ] && cp "$f" PeaceMonitor-macOS-Installer.pkg; done
           ls -l
       - uses: softprops/action-gh-release@v2
+        if: steps.check.outputs.has == 'true'
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             artifacts/PeaceMonitor-VST3-Windows.zip
             artifacts/PeaceMonitor-VST3-AU-macOS.zip

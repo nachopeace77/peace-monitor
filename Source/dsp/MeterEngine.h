@@ -79,11 +79,6 @@ public:
         // ~0.45 s time constant (falls about 9.6 dB/s when the music stops, settles in ~1.3 s).
         rmsAlpha = 1.0 - std::exp (-((double) rmsSubLength / fs) / kRmsTimeConstant);
         corrAlpha = 1.0 - std::exp (-1.0 / (0.25 * fs));                  // 250 ms
-        {
-            const double fa = 1.0 - std::exp (-1.0 / (0.005 * fs));        // 5 ms level for the classic limiter
-            corr.fa = fa;
-            for (auto& b : bandStats) b.fa = fa;
-        }
         readings.truePeakFactor = truePeak.getOversamplingFactor();
         designCrossovers();
         reset();
@@ -102,9 +97,9 @@ public:
         loudness.reset();
         truePeak.reset();
         clearRmsState();
-        { const double fa = corr.fa; corr = {}; corr.fa = fa; }
+        corr = {};
         mid2 = side2 = 0.0;
-        for (auto& b : bandStats) { const double fa = b.fa; b = {}; b.fa = fa; }
+        for (auto& b : bandStats) b = {};
         for (auto& ch : xover) for (auto& f : ch) f.reset();
 
         readings.momentary = readings.shortTerm = readings.integrated = -150.f;
@@ -248,43 +243,26 @@ private:
     struct CorrStats
     {
         double ll = 0, rr = 0, lr = 0;
-        double sx = 0, sy = 0, sxy = 0;   // classic (analog-style) correlation on soft-limited signals
-        double fl = 0, fr = 0, fa = 0.004; // fast (~5 ms) level used to normalise before limiting
+        double sg = 0;   // classic (analog-style) correlation: average of sign(L) * sign(R)
         inline void update (double l, double r, double a) noexcept
         {
             ll += a * (l * l - ll);
             rr += a * (r * r - rr);
             lr += a * (l * r - lr);
-            // Classic analog meters limit both channels before multiplying them. Measured live against
-            // bx_meter: a hard limiter (sign x sign) reads ~0.17 too low and a plain product (Pearson)
-            // ~0.12 too high; a soft limiter normalised to the running level (tanh (3 x / rms)) lands
-            // on bx_meter's reading. Exact digital silence leaves the reading untouched.
-            fl += fa * (l * l - fl);
-            fr += fa * (r * r - fr);
-            if (l != 0.0 || r != 0.0)
-            {
-                // normalised to a fast running level, so quiet passages count as much as loud ones
-                const double nl = l / std::sqrt (fl + 1.0e-20), nr = r / std::sqrt (fr + 1.0e-20);
-                const double x = std::tanh (3.0 * nl);
-                const double y = std::tanh (3.0 * nr);
-                sx += a * (x * x - sx);
-                sy += a * (y * y - sy);
-                sxy += a * (x * y - sxy);
-            }
+            // Verified live against bx_meter (exact LED positions, music and silence, Dec 2026):
+            // sign x sign matches it; soft limiting and Pearson both read too high.
+            // Classic meters hard-limit both channels and multiply them, so every sample counts
+            // the same whatever its level (quiet tails and fades included, like bx_meter).
+            // Only exact digital silence leaves the reading untouched.
+            if (l != 0.0 && r != 0.0)
+                sg += a * (((l > 0.0) == (r > 0.0) ? 1.0 : -1.0) - sg);
         }
         double value (bool classic) const noexcept
         {
+            if (classic) return std::max (-1.0, std::min (1.0, sg));
             const double d = std::sqrt (ll * rr);
-            const double pearson = d < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, lr / d));
-            if (classic)
-            {
-                // re-measured with the exact LED positions of bx_meter's bar: the soft limiter alone
-                // (test 20) is the one that matches bx_meter (music and silence); the 60/40 blend
-                // of test 21 read ~0.17 too high.
-                const double ds = std::sqrt (sx * sy);
-                return ds < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, sxy / ds));
-            }
-            return pearson;
+            if (d < 1.0e-12) return 0.0;
+            return std::max (-1.0, std::min (1.0, lr / d));
         }
     };
 

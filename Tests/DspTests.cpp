@@ -155,7 +155,7 @@ int main()
             auto gen = [&] (int64_t, float& l, float& r) { const float a = n2 (rng2), b = n2 (rng2); l = a; r = 0.5f * a + 0.8660254f * b; };
             e.reset(); e.setClassicCorrelation (true);
             run (e, fs, 10.0, gen);
-            check ("Noise rho=0.5: classic correlation (bx_meter calibration)", e.readings.correlation, 0.40, 0.06);
+            check ("Noise rho=0.5: classic correlation", e.readings.correlation, 0.3333, 0.06);
             e.reset(); e.setClassicCorrelation (false);
             run (e, fs, 10.0, gen);
             check ("Noise rho=0.5: energy correlation", e.readings.correlation, 0.5, 0.06);
@@ -174,7 +174,7 @@ int main()
             e.reset(); e.setClassicCorrelation (false);
             run (e, fs, 2.0, alt);
             for (int k = 0; k < 40; ++k) { run (e, fs, 0.05, alt); sumE += e.readings.correlation; }
-            check ("Loud mono / quiet inverted: classic average (level-free)", sumC / cnt, 0.0, 0.15);
+            check ("Loud mono / quiet inverted: classic average", sumC / cnt, 0.0, 0.1);
             check ("Loud mono / quiet inverted: energy average", sumE / cnt, 0.98, 0.03);
             e.setClassicCorrelation (true);
         }

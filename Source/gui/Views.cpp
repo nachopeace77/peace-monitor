@@ -144,7 +144,7 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     const float pitch = juce::jmax (3.0f * px, (half - 9.0f * px) / 16.0f);   // each LED snapped to a pixel
     juce::ColourGradient led (juce::Colour (0xff5d5d62), 0, y0, juce::Colour (0xff5b5b60), 0, y0 + ledH, false);
     led.addColour (0.25, juce::Colour (0xff858589));
-    led.addColour (0.33, juce::Colour (0xff8a8a8e));
+    led.addColour (0.33, juce::Colour (0xff98989d));
     led.addColour (0.60, juce::Colour (0xff68686c));
     led.addColour (0.72, juce::Colour (0xff535357));
     led.addColour (0.88, juce::Colour (0xff5f5f63));
@@ -165,17 +165,22 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     g.fillRect (c - 4.0f * px, fr.getY(), 8.0f * px, px);
     g.fillRect (c - 4.0f * px, fr.getBottom() - px, 8.0f * px, px);
 
-    // marker: 4 px saturated core, 1 px edges, all inside the frame (nothing above the top line)
+    // marker lit like a real LED (measured on bx_meter: near-white hot centre ~230/255, coloured
+    // sides), all inside the frame
     const float span = 8.0f * px + pitch * 16.0f;
     const float xv = sx (c + juce::jlimit (-1.0f, 1.0f, t) * span);
-    juce::ColourGradient core (marker.brighter (0.25f), 0, y0, marker.darker (0.15f), 0, y0 + ledH, false);
-    core.addColour (0.30, marker.brighter (0.35f));
-    core.addColour (0.55, marker);
-    g.setGradientFill (core);
-    g.fillRect (xv - 2.0f * px, y0, 4.0f * px, ledH);
-    g.setColour (marker.withAlpha (0.55f));
-    g.fillRect (xv - 3.0f * px, y0, px, ledH);
-    g.fillRect (xv + 2.0f * px, y0, px, ledH);
+    auto lit = [&] (float x, float w, juce::Colour col)
+    {
+        juce::ColourGradient vg (col.brighter (0.2f), 0, y0, col.darker (0.1f), 0, y0 + ledH, false);
+        vg.addColour (0.30, col.brighter (0.45f));
+        g.setGradientFill (vg);
+        g.fillRect (x, y0, w, ledH);
+    };
+    lit (xv - 3.0f * px, px, marker.withAlpha (0.75f));                    // soft coloured edges
+    lit (xv + 2.0f * px, px, marker.withAlpha (0.75f));
+    lit (xv - 2.0f * px, px, marker.brighter (0.25f));                     // saturated sides
+    lit (xv + 1.0f * px, px, marker.brighter (0.25f));
+    lit (xv - 1.0f * px, 2.0f * px, marker.interpolatedWith (juce::Colours::white, 0.55f));   // hot centre
 }
 
 void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill)

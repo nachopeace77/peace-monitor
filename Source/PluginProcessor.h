@@ -91,6 +91,10 @@ public:
     std::atomic<bool> dynFloat { true };
     /** Gold RMS target line inside the RMS meter (on / off). */
     std::atomic<bool> rmsTargetLine { true };
+    /** Main page: vectorscope closed (the 4-band correlation takes its place). */
+    std::atomic<bool> scopeHidden { false };
+    /** VU meter calibration: dBFS level (sine peak, AES17) that reads 0 VU. */
+    std::atomic<float> vuReference { -18.0f };
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

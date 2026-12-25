@@ -654,12 +654,16 @@ MainPage::MainPage (AnalysisHub& h)
         addAndMakeVisible (c);
     for (auto* m : { &integrated, &shortTerm, &momentary, &rms, &truePeak })
         m->setOnExpand ([this] (LevelMeterPanel::Kind k) { if (onShowSolo) onShowSolo ((int) k); });
+    scopeHiddenFlag = &h.processor.scopeHidden;
+    scope.onClose = [this] { setScopeHidden (true); };
+    setScopeHidden (h.processor.scopeHidden.load());
    #if PEACE_SNAPSHOT
     if (auto* s = std::getenv ("PEACE_SLOTS"))   // e.g. "2,3": preview of other panel choices
     {
         auto parts = juce::StringArray::fromTokens (s, ",", {});
         if (parts.size() == 2) { slotA.setView (parts[0].getIntValue()); slotB.setView (parts[1].getIntValue()); }
     }
+    if (std::getenv ("PEACE_NOSCOPE") != nullptr) setScopeHidden (true);
    #endif
 }
 
@@ -677,15 +681,30 @@ void MainPage::resized()
         x += w + 8;
     }
     const int rest = getWidth() - 16 - x;          // scope + bands share what is left (8 px gap)
-    const int scopeW = (rest - 8) * 43 / 100;   // the 4-band panel keeps room for its labels
-    scope.setBounds (x, 0, scopeW, topH);
-    bands.setBounds (x + scopeW + 8, 0, getWidth() - 16 - (x + scopeW + 8), topH);
+    if (scope.isVisible())
+    {
+        const int scopeW = (rest - 8) * 43 / 100;   // the 4-band panel keeps room for its labels
+        scope.setBounds (x, 0, scopeW, topH);
+        bands.setBounds (x + scopeW + 8, 0, getWidth() - 16 - (x + scopeW + 8), topH);
+    }
+    else
+        bands.setBounds (x, 0, rest, topH);         // vectorscope closed: the 4 bands take its place
 
     const int avail = getWidth() - 32 - 16;        // spectrum | slot A | slot B
     const int specW = avail * 684 / 1232, aW = avail * 316 / 1232;
     spectrum.setBounds (16, botY, specW, botH);
     slotA.setBounds (16 + specW + 8, botY, aW, botH);
     slotB.setBounds (16 + specW + 8 + aW + 8, botY, getWidth() - 16 - (16 + specW + 8 + aW + 8), botH);
+}
+
+void MainPage::setScopeHidden (bool hidden)
+{
+    scope.setVisible (! hidden);
+    if (hidden) bands.onRestoreScope = [this] { setScopeHidden (false); };
+    else bands.onRestoreScope = nullptr;
+    if (scopeHiddenFlag != nullptr) *scopeHiddenFlag = hidden;
+    resized();
+    repaint();
 }
 
 juce::Rectangle<int> MainPage::tourArea (int target) const
@@ -695,7 +714,7 @@ juce::Rectangle<int> MainPage::tourArea (int target) const
         case TutorialOverlay::lufsMeters:    return integrated.getBounds().getUnion (momentary.getBounds());
         case TutorialOverlay::rmsMeter:      return rms.getBounds();
         case TutorialOverlay::truePeakMeter: return truePeak.getBounds();
-        case TutorialOverlay::scope:         return scope.getBounds();
+        case TutorialOverlay::scope:         return scope.isVisible() ? scope.getBounds() : bands.getBounds();
         case TutorialOverlay::bands:         return bands.getBounds();
         case TutorialOverlay::spectrum:      return spectrum.getBounds();
         case TutorialOverlay::slotA:         return slotA.getBounds();
@@ -1129,16 +1148,20 @@ void SoloMeterView::CompactReset::paintButton (juce::Graphics& g, bool over, boo
 //==============================================================================
 const char* SwitchableSlot::viewTitle (int v)
 {
-    static const char* titles[] = { "Tonal Balance", "Monitor Control", "Loudness History", "Punch & Dynamics", "Peaks & Clips" };
+    static const char* titles[] = { "Tonal Balance", "Monitor Control", "Loudness History", "Punch & Dynamics", "Peaks & Clips",
+                                    "VU Meter", "Stereo Vectorscope" };
     return titles[juce::jlimit (0, (int) numViews - 1, v)];
 }
 
 SwitchableSlot::SwitchableSlot (AnalysisHub& h, std::atomic<int>& c)
-    : choice (c), tonal (h), control (h), insight (h)
+    : choice (c), tonal (h), control (h), insight (h), vu (h), scope (h)
 {
     addChildComponent (tonal);
     addChildComponent (control);
     addChildComponent (insight);
+    addChildComponent (vu);
+    addChildComponent (scope);
+    scope.titleLeft = true;
     addAndMakeVisible (titleButton);
     titleButton.onClick = [this] { showMenu(); };
     setView (choice.load());
@@ -1151,7 +1174,9 @@ void SwitchableSlot::setView (int v)
     choice = v;
     tonal.setVisible (v == tonalView);
     control.setVisible (v == controlView);
-    insight.setVisible (v >= historyView);
+    insight.setVisible (v >= historyView && v <= peaksView);
+    vu.setVisible (v == vuView);
+    scope.setVisible (v == scopeView);
     if (v == historyView) insight.setMode (InsightPanel::Mode::loudnessHistory);
     if (v == punchView)   insight.setMode (InsightPanel::Mode::punch);
     if (v == peaksView)   insight.setMode (InsightPanel::Mode::peaksLog);
@@ -1162,7 +1187,8 @@ void SwitchableSlot::setView (int v)
 
 void SwitchableSlot::resized()
 {
-    for (juce::Component* c : { (juce::Component*) &tonal, (juce::Component*) &control, (juce::Component*) &insight })
+    for (juce::Component* c : { (juce::Component*) &tonal, (juce::Component*) &control, (juce::Component*) &insight,
+                                (juce::Component*) &vu, (juce::Component*) &scope })
         c->setBounds (getLocalBounds());
     // the title row is the click area (the arrow is drawn right after the title, in the current language;
     // on the wide Tonal Balance panel the genre box on the right stays clickable)
@@ -1174,6 +1200,8 @@ void SwitchableSlot::animate()
 {
     if (current == controlView) { control.refresh(); control.repaint(); }
     else if (current == tonalView) tonal.repaint();
+    else if (current == vuView) vu.repaint();
+    else if (current == scopeView) scope.repaint();
     else insight.repaint();
 }
 

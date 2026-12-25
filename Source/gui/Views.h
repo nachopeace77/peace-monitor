@@ -137,9 +137,32 @@ class VectorscopeView final : public HubView
 public:
     explicit VectorscopeView (AnalysisHub& h, bool large = false) : HubView (h), isLarge (large) {}
     void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { setOverClose (false); }
+    /** Shows a small X (top right) that calls this. */
+    std::function<void()> onClose;
+    /** Title on the left (inside a switchable panel, where the menu arrow follows the title). */
+    bool titleLeft = false;
 
 private:
-    bool isLarge;
+    juce::Rectangle<float> closeArea() const { return { (float) getWidth() - 30.0f, 8.0f, 22.0f, 22.0f }; }
+    void setOverClose (bool o) { if (o != overClose) { overClose = o; repaint(); } }
+    bool isLarge, overClose = false;
+};
+
+//==============================================================================
+/** Classic analog VU meters (L / R), IEC 60268-17 ballistics, calibratable 0 VU. */
+class VuMeterView final : public HubView
+{
+public:
+    explicit VuMeterView (AnalysisHub& h) : HubView (h) {}
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    void drawMeter (juce::Graphics&, juce::Rectangle<float>, int channel, const char* label);
+    juce::Rectangle<float> calArea;
 };
 
 //==============================================================================
@@ -148,6 +171,12 @@ class BandCorrelationView final : public HubView
 public:
     explicit BandCorrelationView (AnalysisHub& h) : HubView (h) {}
     void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    /** When set, a small vectorscope icon (top right) brings the closed vectorscope back. */
+    std::function<void()> onRestoreScope;
+
+private:
+    juce::Rectangle<float> restoreArea() const { return { (float) getWidth() - 34.0f, 8.0f, 24.0f, 22.0f }; }
 };
 
 //==============================================================================

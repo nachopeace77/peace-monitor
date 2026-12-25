@@ -85,6 +85,7 @@ void AnalysisHub::update (double dt)
     computeSpectra (dt);
     updateBars (dt);
     updateDisplay (dt);
+    updateVu (dt);
 
     {
         // RMS - loudness offset of this mix, measured while there is real programme material
@@ -124,6 +125,33 @@ void AnalysisHub::update (double dt)
     momentaryHistory[historyPos] = readings.momentary.load();
     correlationHistory[historyPos] = corrSmooth;
     widthHistory[historyPos] = widthSmooth;
+}
+
+void AnalysisHub::updateVu (double dt)
+{
+    // Classic VU (IEC 60268-17): 300 ms to 99 % of a step, ~1.5 % overshoot. Moving-coil model on
+    // the average level, integrated in 1 ms steps. Calibration: a sine whose peak is at the
+    // reference level (dBFS) reads 0 VU.
+    const float n = readings.vuSamples.exchange (0.0f);
+    const float e[2] = { readings.vuEnergy[0].exchange (0.0f), readings.vuEnergy[1].exchange (0.0f) };
+    const float refLin = juce::Decibels::decibelsToGain (processor.vuReference.load());
+    for (int c = 0; c < 2; ++c)
+        if (n > 0.5f) vuInput[c] = std::sqrt (2.0f * e[c] / n) / refLin;   // AES17 RMS, 1.0 = 0 VU
+    const float zeta = 0.81f, omega = 13.4f;   // 99 % at 0.30 s, 1.3 % overshoot
+    int steps = juce::jlimit (1, 200, (int) std::ceil (dt * 1000.0));
+    const float h = (float) dt / (float) steps;
+    for (int c = 0; c < 2; ++c)
+        for (int s = 0; s < steps; ++s)
+        {
+            const float acc = omega * omega * (vuInput[c] - vuNeedle[c]) - 2.0f * zeta * omega * vuVelocity[c];
+            vuVelocity[c] += acc * h;
+            vuNeedle[c] = juce::jlimit (0.0f, 1.6f, vuNeedle[c] + vuVelocity[c] * h);
+        }
+    for (int c = 0; c < 2; ++c)
+    {
+        vuPeakAge[c] += dt;
+        if (peak[c].level > -1.0f) vuPeakAge[c] = 0.0;                    // peak LED: above -1 dBFS, held 1 s
+    }
 }
 
 void AnalysisHub::updateDisplay (double dt)

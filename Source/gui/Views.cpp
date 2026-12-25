@@ -1190,7 +1190,16 @@ void VectorscopeView::paint (juce::Graphics& g)
     const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (14.0f, 10.0f);
-    drawPanelTitle (g, b.removeFromTop (26.0f), "Stereo Vectorscope", juce::Justification::centred);
+    drawPanelTitle (g, b.removeFromTop (26.0f), "Stereo Vectorscope", titleLeft ? juce::Justification::centredLeft : juce::Justification::centred);
+    if (onClose)
+    {
+        const auto x = closeArea();
+        if (overClose) { g.setColour (gold.withAlpha (0.14f)); g.fillRoundedRectangle (x, 4.0f); }
+        g.setColour (overClose ? goldLight : dim);
+        const auto in = x.reduced (6.5f);
+        g.drawLine (in.getX(), in.getY(), in.getRight(), in.getBottom(), 1.6f);
+        g.drawLine (in.getRight(), in.getY(), in.getX(), in.getBottom(), 1.6f);
+    }
 
     auto& rd = hub.readings;
     const float alertThr = param (ParamIDs::corrAlert);
@@ -1278,18 +1287,192 @@ void VectorscopeView::paint (juce::Graphics& g)
     g.setColour (corr < alertThr ? alert : text);
     g.setFont (medium (13.5f));
     g.drawText (formatSigned (corr, 2), row, juce::Justification::centredRight, false);
-    viewhelpers::drawCorrelationBar (g, bottom.removeFromTop (12.0f).reduced (2.0f, 1.0f), hub.corrSmooth, rd.minCorrelation.load(), alertThr);
+    viewhelpers::drawCorrelationBar (g, bottom.removeFromTop (12.0f).reduced (2.0f, 1.0f), hub.corrSmooth, 1.0f /* no arrow */, alertThr);
+}
+
+void VectorscopeView::mouseMove (const juce::MouseEvent& e)
+{
+    const bool o = onClose != nullptr && closeArea().contains (e.position);
+    setMouseCursor (o ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    setOverClose (o);
+}
+
+void VectorscopeView::mouseUp (const juce::MouseEvent& e)
+{
+    if (onClose && closeArea().contains (e.position)) onClose();
+}
+
+//==============================================================================
+//  VU METER (classic analog, like Process.Audio Decibel's)
+//==============================================================================
+void VuMeterView::drawMeter (juce::Graphics& g, juce::Rectangle<float> r, int c, const char* label)
+{
+    // classic VU proportions (wider than tall), centred in the space
+    r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), r.getWidth() * 0.86f));
+    // bezel + warm backlit face
+    g.setColour (juce::Colour (0xff0d0d0f));
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (gold.withAlpha (0.55f));
+    g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+    auto face = r.reduced (5.0f);
+    juce::ColourGradient fg (juce::Colour (0xfff7e7b8), face.getCentreX(), face.getY() + face.getHeight() * 0.35f,
+                             juce::Colour (0xffc9a45c), face.getCentreX(), face.getBottom() + face.getHeight() * 0.4f, true);
+    g.setGradientFill (fg);
+    g.fillRoundedRectangle (face, 4.0f);
+
+    // geometry: needle pivot below the face, arc of +/- 47 degrees
+    const float rArc = juce::jmin (face.getWidth() * 0.50f, (face.getHeight() - 30.0f) * 0.80f);
+    const float R = rArc / 0.80f;
+    const juce::Point<float> pivot (face.getCentreX(), face.getBottom() - 8.0f);
+    const float a0 = juce::degreesToRadians (-47.0f), a1 = juce::degreesToRadians (47.0f);
+    auto angleOf = [&] (float vuDb)
+    {
+        const float defl = juce::Decibels::decibelsToGain (vuDb) / 1.4125f;      // +3 VU = full scale
+        return a0 + (a1 - a0) * juce::jlimit (0.0f, 1.0f, defl);
+    };
+    auto pt = [&] (float ang, float rad) { return juce::Point<float> (pivot.x + rad * std::sin (ang), pivot.y - rad * std::cos (ang)); };
+
+    g.saveState();
+    g.reduceClipRegion (face.toNearestInt());
+    // black scale arc and red zone (0 .. +3)
+    juce::Path arc;
+    arc.addCentredArc (pivot.x, pivot.y, rArc, rArc, 0.0f, a0, angleOf (0.0f), true);
+    g.setColour (juce::Colour (0xff1a1410));
+    g.strokePath (arc, juce::PathStrokeType (1.6f));
+    juce::Path red;
+    red.addCentredArc (pivot.x, pivot.y, rArc + 2.5f, rArc + 2.5f, 0.0f, angleOf (0.0f), a1, true);
+    g.setColour (juce::Colour (0xffc8231e));
+    g.strokePath (red, juce::PathStrokeType (5.0f));
+
+    // ticks + numbers
+    const float marks[] = { -20.f, -10.f, -7.f, -5.f, -3.f, -2.f, -1.f, 0.f, 1.f, 2.f, 3.f };
+    g.setFont (medium (juce::jlimit (8.5f, 12.0f, R * 0.085f)));
+    for (float m : marks)
+    {
+        const float ang = angleOf (m);
+        const bool redZone = m > 0.0f;
+        g.setColour (redZone ? juce::Colour (0xffb51d18) : juce::Colour (0xff1a1410));
+        g.drawLine (juce::Line<float> (pt (ang, rArc), pt (ang, rArc + (m == 0.0f || m == -20.f ? 9.0f : 6.0f))), m == 0.0f ? 2.0f : 1.3f);
+        const auto tp = pt (ang, rArc + 16.0f);
+        const juce::String t = m > 0.0f ? "+" + juce::String ((int) m) : juce::String ((int) std::abs (m));
+        g.drawText (t, juce::Rectangle<float> (tp.x - 14.0f, tp.y - 7.0f, 28.0f, 14.0f), juce::Justification::centred, false);
+    }
+    // minor ticks
+    g.setColour (juce::Colour (0xff1a1410).withAlpha (0.7f));
+    for (float m : { -15.f, -8.f, -6.f, -4.f, -2.5f, -1.5f, -0.5f })
+    {
+        const float ang = angleOf (m);
+        g.drawLine (juce::Line<float> (pt (ang, rArc), pt (ang, rArc + 3.5f)), 1.0f);
+    }
+    // percent arc (inner), like classic VU faces
+    g.setFont (regular (juce::jlimit (7.0f, 9.0f, R * 0.06f)));
+    g.setColour (juce::Colour (0xff1a1410).withAlpha (0.6f));
+    for (int pc : { 0, 20, 40, 60, 80, 100 })
+    {
+        const float ang = a0 + (a1 - a0) * (float) pc / 100.0f * 0.708f;
+        g.drawLine (juce::Line<float> (pt (ang, rArc - 6.0f), pt (ang, rArc - 2.0f)), 0.8f);
+    }
+
+    g.setColour (juce::Colour (0xff1a1410));
+    g.setFont (medium (juce::jlimit (14.0f, 22.0f, R * 0.17f), 0.06f));
+    g.drawText ("VU", juce::Rectangle<float> (pivot.x - 30.0f, pivot.y - rArc * 0.62f, 60.0f, rArc * 0.24f), juce::Justification::centred, false);
+    g.setFont (medium (11.0f, 0.1f));
+    g.setColour (juce::Colour (0xff3a2c1e));
+    g.drawText (label, juce::Rectangle<float> (face.getX() + 7.0f, face.getY() + 5.0f, 20.0f, 14.0f), juce::Justification::centredLeft, false);
+
+    // needle (with soft shadow), from the pivot
+    const float ang = a0 + (a1 - a0) * juce::jlimit (-0.02f, 1.06f, hub.vuNeedle[c] / 1.4125f);
+    const auto tip = pt (ang, rArc + 7.0f), base = pt (ang, 4.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.18f));
+    g.drawLine (juce::Line<float> (base.translated (2.0f, 2.0f), tip.translated (2.0f, 2.0f)), 2.0f);
+    g.setColour (juce::Colour (0xff111111));
+    g.drawLine (juce::Line<float> (base, tip), 1.6f);
+    g.setColour (juce::Colour (0xffd8231d));
+    g.drawLine (juce::Line<float> (pt (ang, rArc - 6.0f), tip), 1.6f);
+    g.setColour (juce::Colour (0xff1a1410));
+    g.fillEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre (pivot));
+    g.restoreState();
+
+    // glass reflection
+    juce::ColourGradient glass (juce::Colours::white.withAlpha (0.16f), face.getX(), face.getY(),
+                                juce::Colours::transparentWhite, face.getX(), face.getCentreY(), false);
+    g.setGradientFill (glass);
+    g.fillRoundedRectangle (face.withHeight (face.getHeight() * 0.5f), 4.0f);
+
+    // peak LED (top right of the face)
+    const bool pk = hub.vuPeakAge[c] < 1.0;
+    auto led = juce::Rectangle<float> (face.getRight() - 15.0f, face.getY() + 6.0f, 9.0f, 9.0f);
+    if (pk) { g.setColour (juce::Colour (0xffff2a20).withAlpha (0.35f)); g.fillEllipse (led.expanded (3.0f)); }
+    g.setColour (pk ? juce::Colour (0xffff3b30) : juce::Colour (0xff5a1612));
+    g.fillEllipse (led);
+    g.setColour (juce::Colours::white.withAlpha (pk ? 0.7f : 0.2f));
+    g.fillEllipse (led.reduced (2.5f).translated (-1.0f, -1.0f));
+    g.setColour (juce::Colour (0xff3a2c1e));
+    g.setFont (medium (8.5f, 0.1f));
+    g.drawText ("PEAK", juce::Rectangle<float> (led.getX() - 32.0f, led.getY() - 1.0f, 30.0f, 11.0f), juce::Justification::centredRight, false);
+}
+
+void VuMeterView::paint (juce::Graphics& g)
+{
+    paintBackground (g);
+    auto b = getLocalBounds().toFloat().reduced (12.0f, 8.0f);
+    drawPanelTitle (g, b.removeFromTop (28.0f), "VU Meter");
+    auto foot = b.removeFromBottom (20.0f);
+    const float gap = 8.0f;
+    const float w = (b.getWidth() - gap) * 0.5f;
+    drawMeter (g, b.withWidth (w), 0, "L");
+    drawMeter (g, b.withTrimmedLeft (w + gap), 1, "R");
+
+    const auto ref = hub.processor.vuReference.load();
+    const auto txt = "0 VU = " + juce::String (ref, 0) + " dBFS";
+    g.setFont (medium (11.5f, 0.05f));
+    const float tw = theme::textWidth (medium (11.5f, 0.05f), txt) + 16.0f;
+    calArea = juce::Rectangle<float> (tw, 16.0f).withCentre (foot.getCentre());
+    g.setColour (gold.withAlpha (0.12f));
+    g.fillRoundedRectangle (calArea, 4.0f);
+    g.setColour (goldLight);
+    g.drawText (txt, calArea, juce::Justification::centred, false);
+}
+
+void VuMeterView::mouseUp (const juce::MouseEvent& e)
+{
+    if (! calArea.contains (e.position)) return;
+    // cycle the usual calibrations
+    static const float refs[] = { -24.f, -22.f, -20.f, -18.f, -16.f, -14.f, -12.f };
+    const float cur = hub.processor.vuReference.load();
+    int i = 0;
+    while (i < 7 && refs[i] <= cur + 0.01f) ++i;
+    hub.processor.vuReference = refs[i % 7];
+    repaint();
 }
 
 //==============================================================================
 //  4-BAND CORRELATION
 //==============================================================================
+void BandCorrelationView::mouseUp (const juce::MouseEvent& e)
+{
+    if (onRestoreScope && restoreArea().contains (e.position)) onRestoreScope();
+}
+
 void BandCorrelationView::paint (juce::Graphics& g)
 {
     const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (16.0f, 10.0f);
     drawPanelTitle (g, b.removeFromTop (26.0f), "4-Band Correlation", juce::Justification::centred);
+    if (onRestoreScope)
+    {
+        // small vectorscope icon: brings the closed vectorscope back
+        const auto ic = restoreArea();
+        g.setColour (gold.withAlpha (0.10f));
+        g.fillRoundedRectangle (ic, 4.0f);
+        const auto c0 = ic.getCentre();
+        g.setColour (gold);
+        g.drawEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (c0), 1.2f);
+        g.drawLine (c0.x, c0.y - 7.0f, c0.x, c0.y + 7.0f, 0.8f);
+        g.drawLine (c0.x - 7.0f, c0.y, c0.x + 7.0f, c0.y, 0.8f);
+        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (c0.translated (2.0f, -2.0f)));
+    }
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillRect (b.getX(), b.getY() + 2.0f, b.getWidth(), 1.0f);
     b.removeFromTop (8.0f);

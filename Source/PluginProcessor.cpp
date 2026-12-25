@@ -231,6 +231,8 @@ void PeaceMonitorProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("tpLimitLine", tpLimitLine.load(), nullptr);
     state.setProperty ("dynFloat", dynFloat.load(), nullptr);
     state.setProperty ("rmsTargetLine", rmsTargetLine.load(), nullptr);
+    state.setProperty ("scopeHidden", scopeHidden.load(), nullptr);
+    state.setProperty ("vuReference", vuReference.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -258,6 +260,8 @@ void PeaceMonitorProcessor::setStateInformation (const void* data, int sizeInByt
             lufsTargetLine = (bool) state.getProperty ("lufsTargetLine", true);
             tpLimitLine = (bool) state.getProperty ("tpLimitLine", true);
             dynFloat = (bool) state.getProperty ("dynFloat", true);
+            scopeHidden = (bool) state.getProperty ("scopeHidden", false);
+            vuReference = (float) state.getProperty ("vuReference", -18.0);
             rmsTargetLine = (bool) state.getProperty ("rmsTargetLine", true);
             apvts.replaceState (state);
         }

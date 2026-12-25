@@ -160,7 +160,7 @@ private:
 class SwitchableSlot final : public juce::Component
 {
 public:
-    enum View { tonalView = 0, controlView, historyView, punchView, peaksView, numViews };
+    enum View { tonalView = 0, controlView, historyView, punchView, peaksView, vuView, scopeView, numViews };
     static const char* viewTitle (int v);
 
     SwitchableSlot (AnalysisHub&, std::atomic<int>& choice);
@@ -189,6 +189,8 @@ private:
     TonalBalanceView tonal;
     MonitorControlPanel control;
     InsightPanel insight;
+    VuMeterView vu;
+    VectorscopeView scope;
     TitleButton titleButton { *this };
     int current = -1;
 };
@@ -254,6 +256,8 @@ private:
     BandCorrelationView bands;
     SpectrumView spectrum;
     SwitchableSlot slotA, slotB;
+    void setScopeHidden (bool hidden);
+    std::atomic<bool>* scopeHiddenFlag = nullptr;
 };
 
 class SpectrumPage final : public Page

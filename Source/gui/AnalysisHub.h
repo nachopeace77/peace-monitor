@@ -91,6 +91,9 @@ public:
     float bxPeak[2] { -150.f, -150.f };
     double bxPeakAge[2] { 0.0, 0.0 };
     float stripPeak[2] { -150.f, -150.f };
+    /** VU meter needles: deflection (1.0 = 0 VU, linear like a real moving coil), velocity, peak LED. */
+    float vuNeedle[2] { 0.f, 0.f }, vuVelocity[2] { 0.f, 0.f }, vuInput[2] { 0.f, 0.f };
+    double vuPeakAge[2] { 9.0, 9.0 };
     double stripAge[2] { 0.0, 0.0 };
     float bxPeakLin[2] { 0.f, 0.f }, bxPeakRef[2] { 0.f, 0.f };
     /** False in silence / dither / noise floor (RMS below dynamicGateDb): no band, readout "--". */
@@ -149,4 +152,5 @@ private:
     double fastTimer = 0.0;
     double displayTimer = 1.0;
     void updateDisplay (double dt);
+    void updateVu (double dt);
 };

@@ -23,6 +23,12 @@ inline void atomicMax (std::atomic<float>& a, float v) noexcept
     while (v > cur && ! a.compare_exchange_weak (cur, v, std::memory_order_relaxed)) {}
 }
 
+inline void atomicAdd (std::atomic<float>& a, float v) noexcept
+{
+    float cur = a.load (std::memory_order_relaxed);
+    while (! a.compare_exchange_weak (cur, cur + v, std::memory_order_relaxed)) {}
+}
+
 inline void atomicMin (std::atomic<float>& a, float v) noexcept
 {
     float cur = a.load (std::memory_order_relaxed);
@@ -42,6 +48,8 @@ struct MeterReadings
 
     std::array<std::atomic<float>, 2> peakPending {};    // linear, max since last GUI read
     std::array<std::atomic<float>, 2> truePeakPending {};
+    std::array<std::atomic<float>, 2> vuEnergy {};       // sum of squares since last GUI read (VU meter)
+    std::atomic<float> vuSamples { 0.f };
     std::array<std::atomic<float>, 2> peakMax {};        // linear, since reset
     std::array<std::atomic<float>, 2> truePeakMax {};
 
@@ -157,9 +165,11 @@ public:
 
         // ---------- Per-sample statistics
         float pk[2] = { 0.f, 0.f };
+        double vuE[2] = { 0.0, 0.0 };
         for (int i = 0; i < numSamples; ++i)
         {
             const double xl = l[i], xr = r[i];
+            vuE[0] += xl * xl; vuE[1] += xr * xr;
             pk[0] = std::max (pk[0], (float) std::abs (xl));
             pk[1] = std::max (pk[1], (float) std::abs (xr));
 
@@ -195,6 +205,9 @@ public:
         }
 
         // ---------- Publish
+        atomicAdd (readings.vuEnergy[0], (float) vuE[0]);
+        atomicAdd (readings.vuEnergy[1], (float) vuE[1]);
+        atomicAdd (readings.vuSamples, (float) numSamples);
         for (int c = 0; c < 2; ++c)
         {
             atomicMax (readings.peakPending[(size_t) c], pk[c]);

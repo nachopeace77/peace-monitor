@@ -247,6 +247,20 @@ void LevelMeterPanel::drawPeakStrip (juce::Graphics& g, juce::Rectangle<float> r
     }
 }
 
+// cylindrical 3-D look like bx_meter: a soft white highlight a third of the way across, darker edges
+static void drawGloss (juce::Graphics& g, juce::Rectangle<float> r, float strength)
+{
+    if (r.getWidth() < 1.0f || r.getHeight() < 0.5f) return;
+    juce::ColourGradient gl (juce::Colours::black.withAlpha (0.50f * strength), r.getX(), 0,
+                             juce::Colours::black.withAlpha (0.62f * strength), r.getRight(), 0, false);
+    gl.addColour (0.14, juce::Colours::white.withAlpha (0.18f * strength));
+    gl.addColour (0.32, juce::Colours::white.withAlpha (0.75f * strength));
+    gl.addColour (0.55, juce::Colours::white.withAlpha (0.06f * strength));
+    gl.addColour (0.80, juce::Colours::transparentBlack);
+    g.setGradientFill (gl);
+    g.fillRect (r);
+}
+
 static void drawTube (juce::Graphics& g, juce::Rectangle<float> r)
 {
     // recessed meter tube, like bx_meter: dark rounded well with a bevel (shadow top-left, light bottom-right)
@@ -255,6 +269,7 @@ static void drawTube (juce::Graphics& g, juce::Rectangle<float> r)
     g.fillRoundedRectangle (r, rad);
     g.setColour (juce::Colours::black.withAlpha (0.9f));
     g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+    drawGloss (g, r.reduced (1.5f), 0.28f);                                // faint glass reflection inside the tube
     g.setColour (juce::Colours::white.withAlpha (0.10f));
     g.drawLine (r.getX() + rad, r.getBottom() + 0.5f, r.getRight() - rad, r.getBottom() + 0.5f, 1.0f);
     g.drawLine (r.getRight() + 0.5f, r.getY() + rad, r.getRight() + 0.5f, r.getBottom() - rad, 1.0f);
@@ -268,9 +283,17 @@ static void drawFineBar (juce::Graphics& g, juce::Rectangle<float> r, float yLev
     {
         const bool lit = y + lineH * 0.5f >= yLevel;
         const float t = (r.getBottom() - y) / juce::jmax (1.0f, r.getHeight());
-        g.setColour (lit ? juce::Colour (0xff9a9ca2).interpolatedWith (juce::Colour (0xfff4f4f6), juce::jmin (1.0f, t * 1.6f))
+        g.setColour (lit ? juce::Colour (0xff86888e).interpolatedWith (juce::Colour (0xffd9dade), juce::jmin (1.0f, t * 1.6f))
                          : juce::Colour (0xff17171a));
         g.fillRect (r.getX(), y, r.getWidth(), lineH);
+    }
+    const float top = juce::jlimit (r.getY(), r.getBottom(), yLevel);
+    if (r.getBottom() - top > 1.0f)                                         // 3-D shine on the lit lines
+    {
+        drawGloss (g, juce::Rectangle<float>::leftTopRightBottom (r.getX(), top, r.getRight(), r.getBottom()), 1.0f);
+        g.setColour (juce::Colour (0xff0b0b0d));                            // keep the gaps between lines dark
+        for (float y = r.getBottom() - lineH; y >= top - 0.1f; y -= pitch)
+            g.fillRect (r.getX(), y - (pitch - lineH), r.getWidth(), pitch - lineH);
     }
 }
 
@@ -302,6 +325,7 @@ void LevelMeterPanel::drawRmsChannel (juce::Graphics& g, juce::Rectangle<float> 
         auto s = juce::Rectangle<float>::leftTopRightBottom (strip.getX(), yPk, strip.getRight(), strip.getBottom());
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeb9a2e), 0, y6, juce::Colour (0xffe6e6e9), 0, y12, false));
         g.fillRect (s);
+        drawGloss (g, s, 0.8f);
     }
     const float hold = hub.peak[c].hold;
     if (hold > scaleBottom)                                 // peak hold line
@@ -326,8 +350,7 @@ void LevelMeterPanel::drawDynamic (juce::Graphics& g, juce::Rectangle<float> r, 
     auto col = juce::Rectangle<float>::leftTopRightBottom (inner.getX(), yTop, inner.getRight(), yEnd);
     g.setGradientFill (juce::ColourGradient (goldLight, 0, col.getY(), gold, 0, col.getBottom(), false));
     g.fillRect (col);
-    g.setColour (juce::Colours::white.withAlpha (0.35f));
-    g.fillRect (col.getX(), col.getY(), 1.0f, col.getHeight());           // soft highlight on the left edge
+    drawGloss (g, col, 1.0f);                                              // 3-D shine, like bx_meter
     g.setColour (juce::Colour (0xfff6dc9a));
     g.fillRect (col.getX(), col.getY(), col.getWidth(), 1.5f);            // peak edge
     g.setColour (goldDark);

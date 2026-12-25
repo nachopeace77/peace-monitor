@@ -278,11 +278,11 @@ private:
             const double pearson = d < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, lr / d));
             if (classic)
             {
-                // measured live (test 20): the soft limiter alone still read ~0.1 under bx_meter in loud
-                // and soft parts, a plain product ~0.12 over -> 60 / 40 blend lands on bx_meter.
+                // re-measured with the exact LED positions of bx_meter's bar: the soft limiter alone
+                // (test 20) is the one that matches bx_meter (music and silence); the 60/40 blend
+                // of test 21 read ~0.17 too high.
                 const double ds = std::sqrt (sx * sy);
-                const double soft = ds < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, sxy / ds));
-                return 0.6 * soft + 0.4 * pearson;
+                return ds < 1.0e-12 ? 0.0 : std::max (-1.0, std::min (1.0, sxy / ds));
             }
             return pearson;
         }

@@ -220,6 +220,7 @@ inline constexpr Entry kTable[] = {
     { "Punch & Dynamics", "Pegada y din\303\241mica" },
     { "Peaks & Clips", "Picos y clips" },
     { "VU Meter", "V\303\272metro" },
+    { "Vectorscope", "Vectorscopio" },
     { "Close the vectorscope", "Cerrar el vectorscopio" },
     { "Show the vectorscope here again", "Volver a mostrar el vectorscopio aqu\303\255" },
     { "Click to change the 0 VU calibration", "Clic para cambiar la calibraci\303\263n de 0 VU" },

@@ -1190,15 +1190,25 @@ void VectorscopeView::paint (juce::Graphics& g)
     const viewhelpers::PixelGridScope pixelGridScope (*this);
     paintBackground (g);
     auto b = getLocalBounds().toFloat().reduced (14.0f, 10.0f);
-    drawPanelTitle (g, b.removeFromTop (26.0f), "Stereo Vectorscope", titleLeft ? juce::Justification::centredLeft : juce::Justification::centred);
+    {
+        auto t = b.removeFromTop (26.0f);
+        if (onClose) t = t.withTrimmedLeft (titleLeft ? 0.0f : 22.0f).withTrimmedRight (22.0f);   // keep the title clear of the X
+        // full title, smaller font when the panel is narrow (never cut)
+        const auto title = lang::upper (tr ("Stereo Vectorscope"));
+        float fs = 15.5f;
+        while (fs > 11.0f && theme::textWidth (medium (fs, 0.06f), title) > t.getWidth() - 4.0f) fs -= 0.5f;
+        g.setColour (text.withAlpha (0.92f));
+        g.setFont (medium (fs, 0.06f));
+        g.drawText (title, t, titleLeft ? juce::Justification::centredLeft : juce::Justification::centred, false);
+    }
     if (onClose)
     {
         const auto x = closeArea();
         if (overClose) { g.setColour (gold.withAlpha (0.14f)); g.fillRoundedRectangle (x, 4.0f); }
         g.setColour (overClose ? goldLight : dim);
-        const auto in = x.reduced (6.5f);
-        g.drawLine (in.getX(), in.getY(), in.getRight(), in.getBottom(), 1.6f);
-        g.drawLine (in.getRight(), in.getY(), in.getX(), in.getBottom(), 1.6f);
+        const auto in = x.reduced (7.0f);
+        g.drawLine (in.getX(), in.getY(), in.getRight(), in.getBottom(), 1.4f);
+        g.drawLine (in.getRight(), in.getY(), in.getX(), in.getBottom(), 1.4f);
     }
 
     auto& rd = hub.readings;
@@ -1454,6 +1464,13 @@ void BandCorrelationView::mouseUp (const juce::MouseEvent& e)
     if (onRestoreScope && restoreArea().contains (e.position)) onRestoreScope();
 }
 
+void BandCorrelationView::mouseMove (const juce::MouseEvent& e)
+{
+    const bool o = onRestoreScope != nullptr && restoreArea().contains (e.position);
+    setMouseCursor (o ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    if (o != overRestore) { overRestore = o; repaint(); }
+}
+
 void BandCorrelationView::paint (juce::Graphics& g)
 {
     const viewhelpers::PixelGridScope pixelGridScope (*this);
@@ -1462,16 +1479,19 @@ void BandCorrelationView::paint (juce::Graphics& g)
     drawPanelTitle (g, b.removeFromTop (26.0f), "4-Band Correlation", juce::Justification::centred);
     if (onRestoreScope)
     {
-        // small vectorscope icon: brings the closed vectorscope back
-        const auto ic = restoreArea();
-        g.setColour (gold.withAlpha (0.10f));
-        g.fillRoundedRectangle (ic, 4.0f);
-        const auto c0 = ic.getCentre();
-        g.setColour (gold);
-        g.drawEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (c0), 1.2f);
-        g.drawLine (c0.x, c0.y - 7.0f, c0.x, c0.y + 7.0f, 0.8f);
-        g.drawLine (c0.x - 7.0f, c0.y, c0.x + 7.0f, c0.y, 0.8f);
-        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (c0.translated (2.0f, -2.0f)));
+        // "+ VECTORSCOPE" pill, top right: brings the closed vectorscope back
+        const auto pill = restoreArea();
+        juce::ColourGradient pg (juce::Colour (0xff2a2418), pill.getX(), pill.getY(), juce::Colour (0xff17140e), pill.getX(), pill.getBottom(), false);
+        g.setGradientFill (pg);
+        g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
+        g.setColour (gold.withAlpha (overRestore ? 0.95f : 0.55f));
+        g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() * 0.5f, 1.0f);
+        const auto ic = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ pill.getX() + 15.0f, pill.getCentreY() });
+        g.setColour (overRestore ? goldLight : gold);
+        g.drawEllipse (ic, 1.1f);
+        g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre (ic.getCentre()));
+        g.setFont (medium (10.5f, 0.10f));
+        g.drawText (lang::upper (tr ("Vectorscope")), pill.withTrimmedLeft (25.0f).withTrimmedRight (10.0f), juce::Justification::centredLeft, false);
     }
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillRect (b.getX(), b.getY() + 2.0f, b.getWidth(), 1.0f);
@@ -1505,8 +1525,8 @@ void BandCorrelationView::paint (juce::Graphics& g)
         const auto nameText = viewhelpers::bandName (i);
         g.setFont (medium (theme::textWidth (medium (15.0f, 0.03f), nameText) > nameW - 2.0f ? 13.0f : 15.0f, 0.03f));
         g.drawText (nameText, name.withTrimmedBottom (name.getHeight() * 0.45f), juce::Justification::bottomLeft, false);
-        g.setColour (dim);
-        g.setFont (regular (12.5f));
+        g.setColour (silver);
+        g.setFont (medium (13.5f, 0.02f));
         g.drawText (rangeText (edges[(size_t) i], edges[(size_t) i + 1]), name.withTrimmedTop (name.getHeight() * 0.55f), juce::Justification::topLeft, false);
 
         juce::ignoreUnused (vmin);

@@ -174,9 +174,12 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     /** When set, a small vectorscope icon (top right) brings the closed vectorscope back. */
     std::function<void()> onRestoreScope;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { if (overRestore) { overRestore = false; repaint(); } }
 
 private:
-    juce::Rectangle<float> restoreArea() const { return { (float) getWidth() - 34.0f, 8.0f, 24.0f, 22.0f }; }
+    juce::Rectangle<float> restoreArea() const { return { (float) getWidth() - 152.0f, 12.0f, 136.0f, 22.0f }; }
+    bool overRestore = false;
 };
 
 //==============================================================================

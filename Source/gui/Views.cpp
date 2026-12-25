@@ -123,7 +123,8 @@ float ledTrackX (juce::Rectangle<float> r, float t)
 // 1 px LEDs (brightest a third of the way down = round look), up to 17 LEDs on each side of a
 // marked centre slot (never closer than 5 px), and a lit marker (4 px hot core + fading coloured
 // edges, ~10 px like bx_meter) that always stays inside the frame.
-static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour marker, float heightPx = 15.0f)
+int centreStyle = 2;
+static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour marker, float heightPx = 15.0f, bool filledCentre = false)
 {
     const float S  = pixelGrid.set ? pixelGrid.s : juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     const float ox = pixelGrid.set ? pixelGrid.ox : 0.0f, oy = pixelGrid.set ? pixelGrid.oy : 0.0f;
@@ -164,8 +165,29 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     // centre slot: two LEDs 5 px apart, faint fill, brighter frame above and below
     g.fillRect (c - 3.0f * px, y0, px, ledH);
     g.fillRect (c + 2.0f * px, y0, px, ledH);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.fillRect (c - 2.0f * px, y0, 4.0f * px, ledH);
+    if (filledCentre)
+    {
+        // filled centre slot (correlation): marks where 0 is
+        const auto slot = juce::Rectangle<float> (c - 2.0f * px, y0, 4.0f * px, ledH);
+        switch (centreStyle)
+        {
+            case 0:  g.setColour (juce::Colour (0xff3a3a3f)); g.fillRect (slot); break;                       // A: dark grey
+            case 1:  g.setColour (juce::Colour (0xff5c5c62)); g.fillRect (slot); break;                       // B: medium grey
+            case 2:                                                                                           // C: grey cylinder like the LEDs
+            {
+                juce::ColourGradient cg (juce::Colour (0xff55555b), 0, y0, juce::Colour (0xff3c3c41), 0, y0 + ledH, false);
+                cg.addColour (0.30, juce::Colour (0xff8e8e94));
+                cg.addColour (0.70, juce::Colour (0xff4a4a50));
+                g.setGradientFill (cg); g.fillRect (slot); break;
+            }
+            default: g.setColour (juce::Colour (0xff8a8a90)); g.fillRect (slot); break;                       // D: light silver
+        }
+    }
+    else
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillRect (c - 2.0f * px, y0, 4.0f * px, ledH);
+    }
     g.setColour (juce::Colour (0xff9a9a9f));
     g.fillRect (c - 4.0f * px, fr.getY(), 8.0f * px, px);
     g.fillRect (c - 4.0f * px, fr.getBottom() - px, 8.0f * px, px);
@@ -196,7 +218,7 @@ void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float valu
     juce::ignoreUnused (alertThreshold, goldFill);
     // bright gold on the in-phase side, bright red once it crosses to the out-of-phase side
     const juce::Colour marker = value < 0.0f ? juce::Colour (0xffff2236) : juce::Colour (0xffffc23a);   // bright red like bx_meter
-    drawLedTrack (g, r, value, marker, trackHeight);
+    drawLedTrack (g, r, value, marker, trackHeight, true);
 
     if (minValue < 0.999f)   // minimum (since reset), only where a caller asks for it
     {

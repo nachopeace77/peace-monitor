@@ -664,6 +664,7 @@ MainPage::MainPage (AnalysisHub& h)
         if (parts.size() == 2) { slotA.setView (parts[0].getIntValue()); slotB.setView (parts[1].getIntValue()); }
     }
     if (std::getenv ("PEACE_NOSCOPE") != nullptr) setScopeHidden (true);
+    if (auto* cs = std::getenv ("PEACE_CENTRE_STYLE")) viewhelpers::centreStyle = juce::String (cs).getIntValue();
    #endif
 }
 

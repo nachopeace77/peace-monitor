@@ -451,6 +451,16 @@ FooterBar::FooterBar (AnalysisHub& h) : hub (h)
     addAndMakeVisible (monoButton);
     addAndMakeVisible (holdButton);
     monoAtt = std::make_unique<ButtonAttachment> (st, ParamIDs::mono, monoButton);
+    // one switch for the gold target / limit line of every meter; each meter keeps its own Target box
+    targetButton.setTooltip ("Shows or hides the gold target / limit line of every meter (LUFS, RMS and True Peak)");
+    targetButton.onClick = [this]
+    {
+        const bool on = targetButton.getToggleState();
+        auto& p = hub.processor;
+        p.lufsTargetLine = on; p.rmsTargetLine = on; p.tpLimitLine = on;
+    };
+    addAndMakeVisible (targetButton);
+    syncTarget();
     holdAtt = std::make_unique<ButtonAttachment> (st, ParamIDs::peakHold, holdButton);
     infoButton.onClick = [this] { if (onInfo) onInfo(); };
     infoButton.setTooltip ("About Peace Monitor");
@@ -460,9 +470,18 @@ FooterBar::FooterBar (AnalysisHub& h) : hub (h)
 void FooterBar::resized()
 {
     const int w = getWidth();   // anchored to the right edge (the window can be any width)
-    monoButton.setBounds (w - 336, 14, 110, 26);
-    holdButton.setBounds (w - 208, 14, 140, 26);
+    // compact group on the right: TARGET  MONO  PEAK HOLD  (i)
+    holdButton.setBounds (w - 196, 14, 136, 26);
+    monoButton.setBounds (w - 312, 14, 108, 26);
+    targetButton.setBounds (w - 438, 14, 118, 26);
     infoButton.setBounds (w - 52, 12, 30, 30);
+}
+
+void FooterBar::syncTarget()
+{
+    auto& p = hub.processor;
+    const bool any = p.lufsTargetLine.load() || p.rmsTargetLine.load() || p.tpLimitLine.load();
+    if (targetButton.getToggleState() != any) targetButton.setToggleState (any, juce::dontSendNotification);
 }
 
 void FooterBar::setUpdate (const juce::String& version, const juce::String& url)
@@ -568,7 +587,10 @@ void FooterBar::paint (juce::Graphics& g)
     if (rd.peakMax[0].load() >= 1.0f || rd.peakMax[1].load() >= 1.0f)
         alerts.add (tr ("DIGITAL CLIP"));
 
-    auto centre = juce::Rectangle<float> (380.0f, 0.0f, r.getWidth() - 740.0f, r.getHeight());
+    // reference text in the true middle of the plug-in; alerts may use the whole gap
+    // between the sparkline and the switches
+    const float gapL = 372.0f, gapR = r.getWidth() - 446.0f;
+    auto centre = juce::Rectangle<float> (gapL, 0.0f, gapR - gapL, r.getHeight());
     updateArea = {};
     if (alerts.isEmpty() && updateVersion.isNotEmpty())
     {
@@ -589,7 +611,9 @@ void FooterBar::paint (juce::Graphics& g)
     else if (alerts.isEmpty())
     {
         g.setColour (dim);
-        g.setFont (regular (12.5f, 0.28f));
+        g.setFont (regular (11.5f, 0.16f));
+        const float half = juce::jmin (r.getCentreX() - gapL, gapR - r.getCentreX());
+        centre = juce::Rectangle<float> (r.getCentreX() - half, 0.0f, half * 2.0f, r.getHeight());
         g.drawText (tr ("MASTERING REFERENCE") + "  " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  ITU-R BS.1770-4  "
                         + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + "  EBU R128",
                     centre, juce::Justification::centred, false);
@@ -597,7 +621,9 @@ void FooterBar::paint (juce::Graphics& g)
     else
     {
         const auto s = alerts.joinIntoString ("     ");
-        const auto f = medium (13.0f, 0.12f);
+        float fh = 13.0f;   // smaller text when several alerts do not fit between the sparkline and the switches
+        while (fh > 9.5f && theme::textWidth (medium (fh, 0.12f), s) + 18.0f > centre.getWidth()) fh -= 0.5f;
+        const auto f = medium (fh, 0.12f);
         const float tw = theme::textWidth (f, s);
         const float x = centre.getCentreX() - (tw + 18.0f) * 0.5f;
         const bool blink = (juce::Time::getMillisecondCounter() / 500) % 2 == 0;

@@ -31,7 +31,7 @@ PeaceMonitorEditor::PeaceMonitorEditor (PeaceMonitorProcessor& p)
         {
             case TutorialOverlay::tabs:           return { 404.0f, 14.0f, 640.0f, 44.0f };
             case TutorialOverlay::settingsTab:    return { 912.0f, 14.0f, 132.0f, 44.0f };
-            case TutorialOverlay::footerControls: return { (float) footer.getWidth() - 344.0f, (float) footer.getY() - 2.0f, 336.0f, 54.0f };
+            case TutorialOverlay::footerControls: return { (float) footer.getWidth() - 446.0f, (float) footer.getY() - 2.0f, 438.0f, 54.0f };
             default:
                 return mainPage.tourArea (t).translated (0, mainPage.getY()).toFloat().expanded (4.0f);
         }
@@ -241,6 +241,7 @@ void PeaceMonitorEditor::tick (double dt)
         return;
     }
     pages[(size_t) currentPage]->animate();
+    footer.syncTarget();
     footer.repaint();
 }
 

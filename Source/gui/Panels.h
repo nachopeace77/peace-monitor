@@ -102,7 +102,11 @@ private:
     juce::Rectangle<float> updateArea;
     double phaseAlertSince = -1.0, phaseAlertUntil = -1.0;
     juce::String lastPhaseAlert;
-    juce::ToggleButton monoButton { "Mono" }, holdButton { "Peak Hold" };
+    juce::ToggleButton monoButton { "Mono" }, holdButton { "Peak Hold" }, targetButton { "TARGET" };
+public:
+    /** Keeps the Target switch in step with the meters' own Target boxes (on while any meter shows its line). */
+    void syncTarget();
+private:
     std::unique_ptr<ButtonAttachment> monoAtt, holdAtt;
     struct InfoButton final : public juce::Button
     {

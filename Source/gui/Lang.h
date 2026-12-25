@@ -51,6 +51,7 @@ inline constexpr Entry kTable[] = {
     { "RESET ANALYSIS", "REINICIAR AN\303\201LISIS" },
     { "Clears all loudness, peak, correlation and tonal measurements", "Borra todas las mediciones de loudness, picos, correlaci\303\263n y balance tonal" },
     { "Monitor Control", "Control de monitoreo" },
+    { "TARGET", "TARGET" },   // footer switch: same word as the Target box of the meters
     { "Target", "Objetivo" },
     { "Loudness Target", "Objetivo de loudness" },
     { "True Peak Limit", "L\303\255mite de True Peak" },

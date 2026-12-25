@@ -114,10 +114,16 @@ PixelGridScope::PixelGridScope (const juce::Component& c)
 }
 PixelGridScope::~PixelGridScope() { pixelGrid.set = false; }
 
+float ledTrackX (juce::Rectangle<float> r, float t)
+{
+    return r.getCentreX() + juce::jlimit (-1.0f, 1.0f, t) * (r.getWidth() * 0.5f - 4.0f);
+}
+
 // LED track copied from bx_meter, measured on screen in native pixels: 1 px light-grey frame,
-// 13 px tall 1 px LEDs (brightest a third of the way down = round look), 17 LEDs on each side of
-// a marked centre slot, and a 6 px marker (4 px core) that stays inside the frame.
-static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour marker)
+// 1 px LEDs (brightest a third of the way down = round look), up to 17 LEDs on each side of a
+// marked centre slot (never closer than 5 px), and a lit marker (4 px hot core + fading coloured
+// edges, ~10 px like bx_meter) that always stays inside the frame.
+static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour marker, float heightPx = 15.0f)
 {
     const float S  = pixelGrid.set ? pixelGrid.s : juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     const float ox = pixelGrid.set ? pixelGrid.ox : 0.0f, oy = pixelGrid.set ? pixelGrid.oy : 0.0f;
@@ -125,7 +131,7 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     auto sx = [=] (float v) { return (std::round (ox + v * S) - ox) / S; };
     auto sy = [=] (float v) { return (std::round (oy + v * S) - oy) / S; };
 
-    const float h = 15.0f * px;
+    const float h = heightPx * px;
     const float x0 = sx (r.getX()), x1 = sx (r.getRight());
     const float y0f = sy (r.getCentreY() - h * 0.5f);
     auto fr = juce::Rectangle<float>::leftTopRightBottom (x0, y0f, x1, y0f + h);
@@ -137,22 +143,21 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     g.fillRect (fr.getX(), fr.getY(), px, fr.getHeight());
     g.fillRect (fr.getRight() - px, fr.getY(), px, fr.getHeight());
 
-    const float y0 = fr.getY() + px, ledH = 13.0f * px;
+    const float y0 = fr.getY() + px, ledH = h - 2.0f * px;
     const float c  = sx (fr.getCentreX());
     const float half = (fr.getWidth() * 0.5f) - 3.0f * px;
-    // 17 LEDs each side like bx_meter; the spacing grows with the bar width (whole pixels)
-    const float pitch = juce::jmax (3.0f * px, (half - 9.0f * px) / 16.0f);   // each LED snapped to a pixel
-    juce::ColourGradient led (juce::Colour (0xff5d5d62), 0, y0, juce::Colour (0xff5b5b60), 0, y0 + ledH, false);
-    led.addColour (0.25, juce::Colour (0xff858589));
-    led.addColour (0.33, juce::Colour (0xff98989d));
-    led.addColour (0.60, juce::Colour (0xff68686c));
-    led.addColour (0.72, juce::Colour (0xff535357));
-    led.addColour (0.88, juce::Colour (0xff5f5f63));
+    const int   gaps = juce::jlimit (1, 16, (int) std::floor ((half - 9.0f * px) / (5.0f * px)));
+    const float pitch = (half - 9.0f * px) / (float) gaps;                  // each LED snapped to a pixel
+    juce::ColourGradient led (juce::Colour (0xff646469), 0, y0, juce::Colour (0xff606065), 0, y0 + ledH, false);
+    led.addColour (0.25, juce::Colour (0xff939398));
+    led.addColour (0.33, juce::Colour (0xffa6a6ab));
+    led.addColour (0.60, juce::Colour (0xff737378));
+    led.addColour (0.72, juce::Colour (0xff5b5b60));
+    led.addColour (0.88, juce::Colour (0xff66666b));
     g.setGradientFill (led);
-    for (int k = 0; k < 17; ++k)
+    for (int k = 0; k <= gaps; ++k)
     {
         const float dx = 8.0f * px + pitch * (float) k;
-        if (dx > half) break;
         g.fillRect (sx (c - dx), y0, px, ledH);
         g.fillRect (sx (c + dx) - px, y0, px, ledH);
     }
@@ -165,30 +170,33 @@ static void drawLedTrack (juce::Graphics& g, juce::Rectangle<float> r, float t, 
     g.fillRect (c - 4.0f * px, fr.getY(), 8.0f * px, px);
     g.fillRect (c - 4.0f * px, fr.getBottom() - px, 8.0f * px, px);
 
-    // marker lit like a real LED (measured on bx_meter: near-white hot centre ~230/255, coloured
-    // sides), all inside the frame
-    const float span = 8.0f * px + pitch * 16.0f;
-    const float xv = sx (c + juce::jlimit (-1.0f, 1.0f, t) * span);
+    // lit marker, measured on bx_meter: 4 px hot pastel core, then 1 px saturated, 1 px half, 1 px faint
+    const float span = 8.0f * px + pitch * (float) gaps;
+    const float xv = juce::jlimit (fr.getX() + 6.0f * px, fr.getRight() - 6.0f * px,
+                                   sx (c + juce::jlimit (-1.0f, 1.0f, t) * span));
     auto lit = [&] (float x, float w, juce::Colour col)
     {
-        juce::ColourGradient vg (col.brighter (0.2f), 0, y0, col.darker (0.1f), 0, y0 + ledH, false);
-        vg.addColour (0.30, col.brighter (0.45f));
+        juce::ColourGradient vg (col.brighter (0.15f), 0, y0, col.darker (0.08f), 0, y0 + ledH, false);
+        vg.addColour (0.30, col.brighter (0.4f));
         g.setGradientFill (vg);
         g.fillRect (x, y0, w, ledH);
     };
-    lit (xv - 3.0f * px, px, marker.withAlpha (0.75f));                    // soft coloured edges
-    lit (xv + 2.0f * px, px, marker.withAlpha (0.75f));
-    lit (xv - 2.0f * px, px, marker.brighter (0.25f));                     // saturated sides
-    lit (xv + 1.0f * px, px, marker.brighter (0.25f));
-    lit (xv - 1.0f * px, 2.0f * px, marker.interpolatedWith (juce::Colours::white, 0.55f));   // hot centre
+    const auto core = marker.interpolatedWith (juce::Colours::white, 0.62f);
+    lit (xv - 5.0f * px, px, marker.withMultipliedBrightness (0.35f));
+    lit (xv + 4.0f * px, px, marker.withMultipliedBrightness (0.35f));
+    lit (xv - 4.0f * px, px, marker.withMultipliedBrightness (0.65f));
+    lit (xv + 3.0f * px, px, marker.withMultipliedBrightness (0.65f));
+    lit (xv - 3.0f * px, px, marker);
+    lit (xv + 2.0f * px, px, marker);
+    lit (xv - 2.0f * px, 4.0f * px, core);                                   // hot centre
 }
 
-void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill)
+void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill, float trackHeight)
 {
     juce::ignoreUnused (alertThreshold, goldFill);
     // bright gold on the in-phase side, bright red once it crosses to the out-of-phase side
-    const juce::Colour marker = value < 0.0f ? juce::Colour (0xfff01e32) : juce::Colour (0xffffc94a);   // bright red like bx_meter
-    drawLedTrack (g, r, value, marker);
+    const juce::Colour marker = value < 0.0f ? juce::Colour (0xffff2236) : juce::Colour (0xffffc23a);   // bright red like bx_meter
+    drawLedTrack (g, r, value, marker, trackHeight);
 
     if (minValue < 0.999f)   // minimum (since reset), only where a caller asks for it
     {
@@ -1303,7 +1311,7 @@ void BandCorrelationView::paint (juce::Graphics& g)
         auto row = b.removeFromTop (rowH);
         auto name = row.removeFromLeft (nameW);
         auto val = row.removeFromRight (valueW);
-        auto bar = row.reduced (6.0f, 0.0f).withSizeKeepingCentre (row.getWidth() - 12.0f, 12.0f);
+        auto bar = row.reduced (6.0f, 0.0f).withSizeKeepingCentre (row.getWidth() - 12.0f, 20.0f);
         barX0 = bar.getX(); barX1 = bar.getRight();
 
         const float v = hub.display.band[i];
@@ -1318,7 +1326,8 @@ void BandCorrelationView::paint (juce::Graphics& g)
         g.setFont (regular (12.5f));
         g.drawText (rangeText (edges[(size_t) i], edges[(size_t) i + 1]), name.withTrimmedTop (name.getHeight() * 0.55f), juce::Justification::topLeft, false);
 
-        viewhelpers::drawCorrelationBar (g, bar, hub.bandSmooth[i], vmin, alertThr);
+        juce::ignoreUnused (vmin);
+        viewhelpers::drawCorrelationBar (g, bar, hub.bandSmooth[i], 1.0f /* no arrows */, alertThr, false, 19.0f);
 
         g.setColour (isAlert ? alert : text);
         g.setFont (regular (21.0f));
@@ -1327,11 +1336,13 @@ void BandCorrelationView::paint (juce::Graphics& g)
 
     // axis
     g.setColour (faint);
-    g.fillRect (barX0, axis.getY() + 6.0f, barX1 - barX0, 1.0f);
+    const auto barR = juce::Rectangle<float>::leftTopRightBottom (barX0, 0.0f, barX1, 1.0f);
+    const float ax0 = viewhelpers::ledTrackX (barR, -1.0f), ax1 = viewhelpers::ledTrackX (barR, 1.0f);
+    g.fillRect (ax0, axis.getY() + 6.0f, ax1 - ax0, 1.0f);
     g.setFont (regular (11.5f));
     for (float t : { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f })
     {
-        const float x = barX0 + (t + 1.0f) * 0.5f * (barX1 - barX0);
+        const float x = viewhelpers::ledTrackX (barR, t);   // same mapping as the LED marker
         g.setColour (faint);
         g.fillRect (x - 0.5f, axis.getY() + 3.0f, 1.0f, 7.0f);
         if (std::abs (std::abs (t) - 0.5f) < 0.01f) continue;

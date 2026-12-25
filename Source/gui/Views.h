@@ -217,7 +217,9 @@ namespace viewhelpers
 {
     float tonalTargetAt (int genre, float f, float* toleranceOut = nullptr);
     juce::String bandName (int b);
-    void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill = false);
+    void drawCorrelationBar (juce::Graphics& g, juce::Rectangle<float> r, float value, float minValue, float alertThreshold, bool goldFill = false, float trackHeight = 15.0f);
+    /** x of value t (-1..+1) on an LED track drawn in r (matches the marker). */
+    float ledTrackX (juce::Rectangle<float> r, float t);
     /** L/R balance bar, +/-12 dB (positive = left louder, drawn towards L). */
     void drawBalanceBar (juce::Graphics& g, juce::Rectangle<float> r, float balanceDb, bool endLetters = true);
 
